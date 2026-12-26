@@ -1,0 +1,292 @@
+# tink-auth
+
+Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel**。
+注册、登录、评论共用同一套用户体系和同一个登录 Cookie；以后博客上再加需要登录的功能，直接复用这套会话即可。
+
+项目与 Hugo 博客完全分开，目录：`D:\项目\自建\tink-auth`。
+
+---
+
+## 已经做好了什么
+
+- **统一账号**：邮箱 + 密码注册 / 登录 / 退出 / 获取当前用户，基于 Better Auth 1.7.32。
+- **共享登录态**：Cookie 为 `HttpOnly`、`SameSite=Lax`、生产环境 `Secure`，作用域 `.tink.kz.ci`，`api.tink.kz.ci` 写入后，`tink.kz.ci` 以及以后任何 `*.tink.kz.ci` 服务都能用。
+- **人机验证**：
+  - 注册、登录 **每次都验证**（Cloudflare Turnstile，Better Auth 官方 captcha 插件）。
+  - 发表评论 **默认不验证**，只有风控命中时才要求验证。
+- **自建评论区**：按页面 slug 读取、发表、回复（只支持两层：主楼 + 回复）、删除自己的评论（删主楼会级联删除回复）。登录用户的名字 / 头像来自统一账号。
+- **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符，命中任意一条就弹一次 Turnstile；验证通过照常发布，不直接封禁。
+- **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Turnstile，不碰 Neon，也不需要任何 key，就能把注册、登录、评论、风控完整跑一遍。
+- **自带演示页面**：`public/index.html` 仿博客文章页，含明暗两套配色、登录弹窗、评论区，打开 `http://localhost:3000` 就能看。
+
+没有做的（按之前的讨论刻意不做）：邮箱验证码 / 发信、GitHub OAuth、管理员后台、修改密码 / 找回密码、多级回复、评论点赞。Waline 的旧表 `wl_*` 完全没动。
+
+---
+
+## 本地预览（现在就能看）
+
+要求 Node 22+，已在 Node 26 上验证。
+
+```powershell
+cd "D:\项目\自建\tink-auth"
+npm install
+npm run dev
+```
+
+打开 <http://localhost:3000>。
+
+- 数据库：`.data/pglite`（本地文件），删掉 `.data` 再启动就是空库。
+- Turnstile：本地是模拟组件，点一下「我是人类」即可，不联网、不用 key。
+- 端口被占用可以换：`$env:PORT=3100; npm run dev`（数据库内部端口会自动往后找）。
+- 生产环境不会走模拟：`NODE_ENV=production` 或 `VERCEL=1` 时强制使用真实 Turnstile 和 `DATABASE_URL`。
+
+### 可以试的流程
+
+1. 右上角「登录」→ 切到「注册」→ 填昵称、任意邮箱格式、至少 8 位密码 → 点模拟验证码 → 注册并登录。
+2. 发一条评论：新账号会立刻命中风控（`new_account`），评论框下面出现模拟验证码，点一下自动发表。
+3. 再发几条 / 十分钟内发重复内容 / 一条评论带两个链接，都会再次触发风控。
+4. 主楼评论可以「回复」，自己的评论下面有「删除」。
+5. 退出后按钮回到「登录」，重新登录后之前的评论重新显示「我」和「删除」。
+6. 右上角月亮 / 太阳切换深色模式。
+
+### 自检命令
+
+```powershell
+npm test          # 风控纯函数单测（11 项）
+npm run test:api  # 接口集成自检（58 项，需要 npm run dev 正在运行）
+npm run test:ui   # 无头浏览器点一遍完整流程（需要 dev 正在运行 + 本机 Brave/Chrome）
+npm run test:cors # 浏览器实测 http://localhost:1313 → http://localhost:3000 跨源登录与评论
+```
+
+`test:api` 会把测试账号的评论时间改旧到 20 分钟前，用来单独验证“老账号默认免验证”和各条风控规则；只操作本地 PGlite。
+`test:ui` 用 `playwright-core` 驱动本机已安装的 Brave / Chrome，测试数据、截图都在 `.preview/`，可随时删除。
+`test:cors` 会在 1313 端口临时起一个把 `apiBase` 指向 `http://localhost:3000` 的演示页，模拟博客在 `tink.kz.ci`、账号接口在 `api.tink.kz.ci` 的跨子域场景；跑之前确保 1313 没被占用。
+
+---
+
+## 上线：Neon + Vercel
+
+### 第 1 步：Neon 建库、建表
+
+1. 登录 Neon，新建 Project（选离得近的区域，比如新加坡），复制 **Pooled connection string**（带 `-pooler` 和 `sslmode=require`）。
+2. 建表二选一：
+   - 打开 Neon 控制台 → SQL Editor，把 [`db/schema.sql`](db/schema.sql) 整个粘贴进去执行；
+   - 或者本地复制 `.env.example` 为 `.env`，填好 `DATABASE_URL`，执行 `npm run db:migrate`。
+3. 建好后应该有 5 张表：`user`、`session`、`account`、`verification`、`comments`。前四张是 Better Auth 的，最后一张是评论。
+
+Schema 可以重复执行（`IF NOT EXISTS`）。四张账号表由 Better Auth 1.7.32 生成，原始输出留在 `db/better-auth.generated.sql`；以后升级 Better Auth 版本，先 `npm run gen:schema` 对比差异，再决定怎么迁移。
+
+### 第 2 步：推代码、导入 Vercel
+
+`tink-auth` 是独立项目，单独建一个仓库即可：
+
+```powershell
+cd "D:\项目\自建\tink-auth"
+git init
+git add .
+git commit -m "init tink-auth"
+# 在 GitHub 新建仓库后：
+git remote add origin https://github.com/<你的用户名>/tink-auth.git
+git branch -M main
+git push -u origin main
+```
+
+然后 Vercel → Add New → Project → 导入这个仓库：
+
+- **Root Directory**：如果仓库根目录就是 `tink-auth`，保持 `./`；如果整个 `自建` 文件夹是一个仓库，选 `tink-auth`。
+- **Framework Preset**：Other（不需要构建命令）。
+- **Build Command / Output Directory**：都留空。`public/` 是静态文件，`api/` 是 Node 函数，Vercel 会自动识别。
+- Node.js Version 用 22.x（`package.json` 已声明）。
+
+### 第 3 步：Vercel 环境变量
+
+在 Vercel 项目 → Settings → Environment Variables 填这些（Production 至少填前六项）：
+
+| 变量 | 必填 | 说明 |
+| --- | --- | --- |
+| `DATABASE_URL` | 是 | Neon 的 Pooled connection string |
+| `SESSION_SECRET` | 是 | 至少 32 个字符的随机串，用来签会话；也用来派生评论 IP 的 HMAC 哈希。换掉它会让所有人退出登录、旧 IP 哈希全部失效（不影响评论内容） |
+| `TURNSTILE_SITE_KEY` | 是 | Cloudflare Turnstile 站点 Site Key |
+| `TURNSTILE_SECRET_KEY` | 是 | Cloudflare Turnstile Secret Key |
+| `BETTER_AUTH_URL` | 是 | `https://api.tink.kz.ci`（不要带 `/api/auth`） |
+| `SITE_URL` | 是 | `https://tink.kz.ci` |
+| `COOKIE_DOMAIN` | 否 | 默认在 `*.tink.kz.ci` 上自动取 `.tink.kz.ci`；换域名时再显式指定 |
+| `ALLOWED_ORIGINS` | 否 | 额外允许携带 cookie 调用的来源，逗号分隔，比如把本地 Hugo 预览 `http://localhost:1313` 加进去 |
+
+改完环境变量需要 **Redeploy** 才生效。
+
+生成 `SESSION_SECRET`：
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+### 第 4 步：绑定 api 子域名
+
+Vercel 项目 → Settings → Domains → 添加 `api.tink.kz.ci`。
+按页面提示去域名 DNS 添加记录，通常是在 `tink.kz.ci` 下加一条 `api` 的 `CNAME` 指向 Vercel 给出的目标（以 Vercel 页面显示的为准），然后等证书签发完成。
+
+确认：浏览器打开 `https://api.tink.kz.ci/api/config`，应该返回包含 `turnstileSiteKey` 和 `authBase: "https://api.tink.kz.ci/api/auth"` 的 JSON。
+也可以直接打开 `https://api.tink.kz.ci/`，用同一个演示页面在生产环境试注册 / 登录 / 评论。
+
+### 第 5 步：Cloudflare Turnstile
+
+Cloudflare 控制台 → Turnstile → Add a site：
+
+- Domain 填 `tink.kz.ci`（验证码组件运行在博客页面上；`api.tink.kz.ci` 只是后台校验，不需要单独加）。
+- Widget 模式选 Managed 即可。
+- 建好后把 **Site Key** 和 **Secret Key** 填进 Vercel 环境变量。
+
+后端 `lib/turnstile.js` 在 Vercel 上固定请求 `https://challenges.cloudflare.com/turnstile/v0/siteverify`，本地开发服务器才会把校验指到本地 mock。
+
+> ⚠️ 注意：这台电脑直连 `challenges.cloudflare.com` 目前会失败（和之前 jsdelivr 的情况类似）。本地预览不受影响（用的模拟组件），但**上线后请用一台能访问 Cloudflare 的访客网络实际打开博客测一次登录**。如果访客打不开验证码脚本，登录会卡在「人机验证加载失败」，到时候需要换验证码服务，或者给 Turnstile 想别的接入方式。
+
+### 第 6 步：验收清单
+
+- `https://api.tink.kz.ci/api/config` 返回正常。
+- 注册：不点验证码直接提交会被拦；点完验证码成功注册并自动登录。
+- 在 `https://tink.kz.ci` 登录后，打开浏览器开发者工具 → Application → Cookies，能看到 `Domain=.tink.kz.ci` 的 `tink.session_token`（生产带 `__Secure-` 前缀），`HttpOnly`、`Secure` 都为 true。
+- 退出后 `get-session` 返回 `null`。
+- 在 `https://api.tink.kz.ci` 登录后刷新 `https://tink.kz.ci`，登录态仍在（接入前端组件之后）。
+
+---
+
+## 接入 Hugo 博客
+
+前端组件就是两个文件，无构建依赖：
+
+- [`public/assets/tink-auth.css`](public/assets/tink-auth.css)：所有 `.tk-*` 组件样式，颜色变量挂在 `:root` 和 `[data-theme="dark"]` 上。
+- [`public/assets/tink-auth.js`](public/assets/tink-auth.js)：原生 ES Module，导出 `initTinkAuth(options)`。
+
+把这两个文件放到 Hugo 的 `static/assets/`（或你放其他资源的路径），然后在主题里加挂载点和脚本：
+
+```html
+<!-- 顶栏右侧：登录按钮 / 头像昵称 / 退出 -->
+<div data-tink-auth-user></div>
+
+<!-- 文章页底部：评论区，data-page 用文章永久链接 -->
+<div data-tink-comments data-page="{{ .RelPermalink }}"></div>
+
+<script type="module">
+  import { initTinkAuth } from "/assets/tink-auth.js";
+
+  initTinkAuth({
+    apiBase: "https://api.tink.kz.ci",          // 本地 Hugo 预览可换成 http://localhost:3000
+    navMount: "[data-tink-auth-user]",          // 可省略：不传就只渲染评论区
+    commentsMount: "[data-tink-comments]",      // 可省略：不传就只渲染登录按钮
+    // page 不传时优先用 data-page，其次 location.pathname
+  });
+</script>
+```
+
+组件会自动：
+
+- 调 `GET {apiBase}/api/config` 取 Turnstile Site Key 和是否为本地模拟；
+- 调 `GET {apiBase}/api/auth/get-session`（带 cookie）判断登录态；
+- 维护登录 / 注册弹窗、评论列表、回复、删除、风控触发后的二次 Turnstile。
+
+样式变量如果要和 Solitude 主题对齐，覆盖 `--tk-primary`、`--tk-surface`、`--tk-text`、`--tk-border` 等即可，详见 CSS 顶部。演示页面用到的 `demo.css` 只是仿博客布局，**接入时不需要**。
+
+### 以后新增需要登录的地方
+
+- **前端**：同域（或同属 `.tink.kz.ci`）的页面直接 `fetch("https://api.tink.kz.ci/api/auth/get-session", { credentials: "include" })`，返回 `{ user, session }` 或 `null`；注册 / 登录调 `/api/auth/sign-in/email` 时记得带 `x-captcha-response`。
+- **服务端（其他 Vercel 函数 / 后端）**：把浏览器的 `Cookie` 头转发给 `GET https://api.tink.kz.ci/api/auth/get-session`，返回 `user.id` 就是统一用户 ID；或者连同一个 Neon 库，用同一个 `SESSION_SECRET` 实例化 Better Auth 调 `auth.api.getSession`。
+- 新功能的表用 `user_id text references "user"(id)` 关联即可，和 `comments.user_id` 一样。
+
+---
+
+## 接口一览
+
+所有响应都是 JSON。评论接口的成功格式 `{ ok: true, ... }`，失败格式 `{ ok: false, code, message }`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/config` | 公开配置：`turnstileSiteKey`、`turnstileMock`、`authBase` |
+| POST | `/api/auth/sign-up/email` | 注册，body `{name,email,password}`，header `x-captcha-response`，成功自动登录 |
+| POST | `/api/auth/sign-in/email` | 登录，body `{email,password}`，header `x-captcha-response` |
+| POST | `/api/auth/sign-out` | 退出登录 |
+| GET | `/api/auth/get-session` | 当前会话，未登录返回 `null` |
+| GET | `/api/comments?page=/p/xxx` | 某页面的评论列表（按时间正序），带 cookie 时会标记 `isOwn` |
+| POST | `/api/comments` | 发评论 / 回复，body `{page, content, parentId?}`；命中风控时需要 `x-captcha-response` |
+| DELETE | `/api/comments/:id` | 删除自己的评论 |
+
+`/api/auth/*` 其它 Better Auth 自带端点（如 `/api/auth/ok`）同样可用，详见 Better Auth 文档。
+
+### 评论错误码
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| `UNAUTHORIZED` | 401 | 未登录或会话失效 |
+| `CAPTCHA_REQUIRED` | 403 | 命中风控，需要完成 Turnstile 后带 `x-captcha-response` 重试 |
+| `CAPTCHA_FAILED` | 403 | token 校验不通过（过期 / 重复使用 / 伪造），前端会重置验证码 |
+| `CAPTCHA_UNAVAILABLE` | 503 | 校验服务连不上，或生产环境没配 Secret |
+| `ORIGIN_NOT_ALLOWED` | 403 | 写操作的 Origin 不在白名单 |
+| `EMPTY_COMMENT` / `COMMENT_TOO_LONG` | 400 | 内容为空 / 超过 2000 字 |
+| `INVALID_PARENT` / `REPLY_DEPTH` | 400 | 回复的评论不存在 / 只允许回复主楼 |
+| `NOT_COMMENT_OWNER` | 403 | 删别人的评论 |
+| `COMMENT_NOT_FOUND` | 404 | 评论不存在 |
+
+### 评论风控规则（`lib/risk.js`）
+
+命中任意一条 → 本次提交需要 Turnstile；验证通过就正常发布。
+
+| 原因码 | 触发条件 |
+| --- | --- |
+| `new_account` | 账号注册不足 10 分钟 |
+| `user_rate_1m` | 该用户 60 秒内已发 ≥ 2 条（下一条是第 3 条起） |
+| `user_rate_10m` | 该用户 10 分钟内已发 ≥ 6 条 |
+| `ip_rate_10m` | 同一 IP 10 分钟内已发 ≥ 6 条 |
+| `duplicate_content` | 该用户 10 分钟内发过相同内容（忽略大小写） |
+| `too_many_links` | 内容里链接 ≥ 2 个（`https://`、`www.`、裸域名都算，邮箱不算） |
+| `ad_like` | 命中广告 / 引流话术（加微信、兼职刷单、点击链接、扫码领取等） |
+| `spam_pattern` | 同一字符连续重复 10 次及以上 |
+
+阈值都在 `RISK_THRESHOLDS` 里，改完 `npm test` 会自动验证边界。IP 只存带密钥的 HMAC-SHA256，不存原文。
+
+---
+
+## 目录结构
+
+```text
+tink-auth/
+├── api/
+│   ├── auth/[...all].js      # Better Auth 全部接口（toNodeHandler）
+│   ├── comments/index.js     # GET 列表 / POST 发表
+│   ├── comments/[id].js      # DELETE 删除
+│   └── config.js             # 公开配置
+├── lib/
+│   ├── auth.js               # Better Auth 配置（pg + Turnstile 插件 + Cookie）
+│   ├── comments.js           # 评论查询、风控统计、发表、删除
+│   ├── risk.js               # 风控纯函数
+│   ├── turnstile.js          # Turnstile 配置与服务端校验
+│   ├── db.js                 # 共享 pg 连接池
+│   ├── http.js               # CORS、JSON、错误处理
+│   └── origins.js            # 地址 / 来源白名单
+├── db/
+│   ├── schema.sql            # 建表脚本（Neon 里执行这个）
+│   └── better-auth.generated.sql
+├── public/
+│   ├── index.html            # 本地预览的演示页面
+│   └── assets/               # tink-auth.css / tink-auth.js / demo.css / avatar.jpg
+├── scripts/
+│   ├── migrate.mjs           # npm run db:migrate
+│   ├── gen-schema.mjs        # npm run gen:schema
+│   ├── api-check.mjs         # npm run test:api
+│   ├── ui-check.mjs          # npm run test:ui
+│   └── cross-origin-check.mjs # npm run test:cors
+├── test/risk.test.mjs
+├── dev-server.mjs            # 本地预览服务器（PGlite + 模拟 Turnstile）
+├── vercel.json
+├── package.json
+└── .env.example
+```
+
+## 安全与已知限制
+
+- 密码由 Better Auth 哈希后存 `account.password`，数据库里没有明文；接口从不返回密码字段。
+- 评论和注册登录的写操作都校验 Origin 白名单；Cookie 为 HttpOnly + SameSite=Lax，生产环境 Secure。
+- 没有邮箱验证：不需要发信，但也无法证明邮箱归属，所以暂时不要在这个账号体系上开放“凭邮箱找回密码”这类功能；以后要做再加邮件验证。
+- 评论删除是硬删除，删主楼会级联删回复；没有回收站 / 管理员后台。站长要删别人的评论目前只能进 Neon SQL Editor。
+- 生产环境未配置 `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 时，账号接口会直接报配置错误，不会悄悄跳过验证码。
+- Better Auth 的内置限流是每实例内存级的，Serverless 多实例下不是严格全局限流；评论风控主要靠数据库统计。
+- `public/` 里的演示页会随项目部署到 Vercel，正式接入 Hugo 后如果不想公开它，可以删掉 `public/index.html`、`public/assets/demo.css`，保留组件文件即可（或给 `public/` 配密码 / 移到别处）。

@@ -1,0 +1,1300 @@
+/* =========================================================
+   TinkAuth 前端组件（原生 ES Module，无构建依赖）
+   - 导航栏登录态：initTinkAuth({ navMount })
+   - 评论区：initTinkAuth({ commentsMount, page })
+   - 账号接口：Better Auth（/api/auth/*）
+   - 评论接口：/api/comments
+   ========================================================= */
+
+const state = {
+  inited: false,
+  apiBase: "",
+  authBase: "/api/auth",
+  commentsBase: "/api/comments",
+  config: null,
+  fatalError: null,
+  user: null,
+  authReady: false,
+  page: "/",
+  comments: [],
+  commentsLoading: false,
+  commentsError: null,
+  draft: "",
+  replyTo: null,
+  pendingReplyId: null,
+  submitting: false,
+  captchaPending: false,
+  commentCaptcha: null,
+  modalOpen: false,
+  modalMode: "login",
+  authSubmitting: false,
+  authCaptcha: null,
+  listenersBound: false,
+  toastTimer: null,
+  toastHideTimer: null,
+  elements: { nav: null, comments: null, modal: null, toast: null },
+};
+
+const ICONS = {
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.9M6.4 7.6A16.6 16.6 0 0 0 2.5 12s3.5 6 9.5 6c1.2 0 2.3-.2 3.3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.3-4.1-.9L3 21l1.4-5.1A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg>',
+  whale:
+    '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#4f8ef7"/><path d="M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z" fill="#fff" opacity=".95"/><circle cx="22" cy="24.2" r="1.7" fill="#3b6ff0"/><path d="M28 17.2c1.5-2.2 3.6-3.4 6-3.5-.6 2.2-1.5 4-3 5.4" fill="#fff" opacity=".9"/></svg>',
+  whaleEmpty:
+    '<svg viewBox="0 0 120 80" fill="none" aria-hidden="true"><path d="M14 46c5-16 24-24 40-19 6 2 11 6 15 12l10-7c2 6 2 13 0 19-8 16-29 23-46 17-9-3-16-9-19-17 8 2 15 1 21-2-8 0-15-1-21-3z" fill="var(--tk-primary)" opacity=".16" stroke="var(--tk-primary)" stroke-width="2.2" stroke-linejoin="round"/><circle cx="36" cy="39" r="2.4" fill="var(--tk-primary)"/><path d="M52 30c4-6 9-9 15-9" stroke="var(--tk-primary)" stroke-width="2.2" stroke-linecap="round" opacity=".7"/><circle cx="78" cy="24" r="3" fill="var(--tk-primary)" opacity=".35"/><circle cx="88" cy="13" r="2" fill="var(--tk-primary)" opacity=".25"/></svg>',
+};
+
+/* ---------- 小工具 ---------- */
+
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+}
+
+function stripTrailingSlash(value) {
+  return String(value || "").replace(/\/+$/, "");
+}
+
+function joinUrl(base, path) {
+  return `${stripTrailingSlash(base || state.apiBase)}${path}`;
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function hashHue(value) {
+  let hash = 0;
+  for (const char of String(value || "")) {
+    hash = (hash * 31 + char.codePointAt(0)) % 360;
+  }
+  return (hash + 200) % 360;
+}
+
+function avatarHtml(user, extraClass = "") {
+  const name = user?.name || "?";
+  const initial = Array.from(name.trim())[0] || "?";
+  const hue = hashHue(`${name}${user?.id || ""}`);
+  const cls = `tk-avatar ${extraClass}`.trim();
+  if (user?.image) {
+    return `<span class="${cls}" style="--tk-avatar-hue:${hue}"><img src="${escapeHtml(user.image)}" alt="" loading="lazy"></span>`;
+  }
+  return `<span class="${cls}" style="--tk-avatar-hue:${hue}" aria-hidden="true">${escapeHtml(initial.toUpperCase())}</span>`;
+}
+
+function formatContent(content) {
+  const escaped = escapeHtml(content);
+  return escaped.replace(/(https?:\/\/[^\s<]+)/g, (raw) => {
+    let url = raw;
+    let trail = "";
+    while (/[.,;:!?)]$/.test(url)) {
+      trail = url.slice(-1) + trail;
+      url = url.slice(0, -1);
+    }
+    if (!/^https?:\/\/[^/]+\.[^/]+/i.test(url)) return raw;
+    return `<a href="${url}" target="_blank" rel="nofollow ugc noopener noreferrer">${url}</a>${trail}`;
+  });
+}
+
+function relativeTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const diff = Date.now() - date.getTime();
+  if (diff < 0 || diff < 60 * 1000) return "刚刚";
+  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前`;
+  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)} 小时前`;
+  if (diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / 86400000)} 天前`;
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString("zh-CN", {
+    ...(sameYear ? {} : { year: "numeric" }),
+    month: "long",
+    day: "numeric",
+  });
+}
+
+function absoluteTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("zh-CN", { hour12: false });
+}
+
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+async function apiFetch(url, options = {}) {
+  const response = await fetch(url, { credentials: "include", ...options });
+  const data = await readJson(response);
+  return { response, data };
+}
+
+/* ---------- Toast ---------- */
+
+function ensureToast() {
+  if (state.elements.toast) return state.elements.toast;
+  const toast = document.createElement("div");
+  toast.className = "tk-toast";
+  toast.hidden = true;
+  toast.setAttribute("role", "status");
+  toast.setAttribute("aria-live", "polite");
+  document.body.appendChild(toast);
+  state.elements.toast = toast;
+  return toast;
+}
+
+function showToast(message) {
+  const toast = ensureToast();
+  clearTimeout(state.toastTimer);
+  clearTimeout(state.toastHideTimer);
+  toast.textContent = message;
+  toast.hidden = false;
+  requestAnimationFrame(() => toast.classList.add("is-show"));
+  state.toastTimer = setTimeout(() => {
+    toast.classList.remove("is-show");
+    state.toastHideTimer = setTimeout(() => {
+      if (!toast.classList.contains("is-show")) toast.hidden = true;
+    }, 320);
+  }, 2800);
+}
+
+/* ---------- Turnstile 容器（真实 / 本地模拟） ---------- */
+
+let turnstileScriptPromise = null;
+
+function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.defer = true;
+      script.onload = () => {
+        if (window.turnstile) resolve(window.turnstile);
+        else {
+          turnstileScriptPromise = null;
+          reject(new Error("turnstile missing"));
+        }
+      };
+      script.onerror = () => {
+        turnstileScriptPromise = null;
+        reject(new Error("script load failed"));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return turnstileScriptPromise;
+}
+
+class CaptchaBox {
+  constructor(container, { siteKey, mock, onToken }) {
+    this.container = container;
+    this.siteKey = siteKey;
+    this.mock = Boolean(mock);
+    this.onToken = onToken || (() => {});
+    this.token = null;
+    this.widgetId = null;
+    this.destroyed = false;
+    this.verifying = false;
+    this.mockTimer = null;
+    this.render();
+  }
+
+  render() {
+    if (this.destroyed) return;
+    this.container.innerHTML = "";
+    if (this.mock) {
+      this.renderMock();
+      return;
+    }
+    if (!this.siteKey) {
+      this.showError("站点还没有配置 Turnstile Site Key");
+      return;
+    }
+    const holder = document.createElement("div");
+    holder.className = "tk-captcha-real";
+    this.container.appendChild(holder);
+    loadTurnstileScript()
+      .then((turnstile) => {
+        if (this.destroyed) return;
+        try {
+          this.widgetId = turnstile.render(holder, {
+            sitekey: this.siteKey,
+            language: "zh-cn",
+            theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+            callback: (token) => {
+              this.token = token;
+              this.onToken(token);
+            },
+            "expired-callback": () => {
+              this.token = null;
+              this.onToken(null);
+            },
+            "error-callback": () => {
+              this.token = null;
+              this.onToken(null);
+              this.showError("人机验证出了点问题，请重试");
+              return true;
+            },
+          });
+        } catch {
+          this.showError("人机验证加载失败，请重试");
+        }
+      })
+      .catch(() => {
+        if (!this.destroyed) this.showError("人机验证加载失败，请检查网络");
+      });
+  }
+
+  showError(message) {
+    if (this.destroyed) return;
+    this.token = null;
+    this.container.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "tk-captcha-error";
+    const text = document.createElement("span");
+    text.textContent = message;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "重试";
+    retry.addEventListener("click", () => this.render());
+    box.append(text, retry);
+    this.container.appendChild(box);
+  }
+
+  renderMock() {
+    this.container.innerHTML = `
+      <div class="tk-captcha-mock">
+        <button type="button" class="tk-captcha-mock-main">
+          <span class="tk-captcha-check"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <span class="tk-captcha-label">我是人类</span>
+          <span class="tk-captcha-brand">CLOUDFLARE<small>Turnstile · 本地模拟</small></span>
+        </button>
+        <div class="tk-captcha-mock-foot"><span>本地预览，不联网</span><span>点击即可通过</span></div>
+      </div>`;
+    this.mockBox = this.container.querySelector(".tk-captcha-mock");
+    this.mockBtn = this.container.querySelector(".tk-captcha-mock-main");
+    this.mockLabel = this.container.querySelector(".tk-captcha-label");
+    this.mockBtn.addEventListener("click", () => {
+      if (this.token || this.verifying) return;
+      this.verifying = true;
+      this.mockBox.classList.add("is-verifying");
+      this.mockLabel.textContent = "正在验证…";
+      this.mockBtn.disabled = true;
+      this.mockTimer = setTimeout(() => {
+        this.verifying = false;
+        if (this.destroyed) return;
+        this.mockBox.classList.remove("is-verifying");
+        this.mockBox.classList.add("is-verified");
+        this.mockLabel.textContent = "验证成功";
+        this.token = "local-dev-token";
+        this.onToken(this.token);
+      }, 650);
+    });
+  }
+
+  reset() {
+    this.token = null;
+    if (this.destroyed) return;
+    if (this.mock) {
+      clearTimeout(this.mockTimer);
+      this.verifying = false;
+      this.render();
+      return;
+    }
+    if (this.widgetId !== null && window.turnstile) {
+      try {
+        window.turnstile.reset(this.widgetId);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  destroy() {
+    this.destroyed = true;
+    clearTimeout(this.mockTimer);
+    if (this.widgetId !== null && window.turnstile) {
+      try {
+        window.turnstile.remove(this.widgetId);
+      } catch {
+        // ignore
+      }
+    }
+    this.widgetId = null;
+    this.token = null;
+    this.container.innerHTML = "";
+  }
+}
+
+/* ---------- 弹窗里的错误文案 ---------- */
+
+function mapAuthError(data, status) {
+  const code = data?.code || "";
+  const message = String(data?.message || "");
+  const lower = message.toLowerCase();
+
+  if (code.startsWith("USER_ALREADY_EXISTS") || lower.includes("already exists")) {
+    return "这个邮箱已经注册过了，直接登录吧";
+  }
+  if (code === "INVALID_EMAIL_OR_PASSWORD" || lower.includes("invalid email or password")) {
+    return "邮箱或密码不对，再检查一下";
+  }
+  if (code === "PASSWORD_TOO_SHORT" || lower.includes("password too short")) {
+    return "密码至少需要 8 位";
+  }
+  if (code === "PASSWORD_TOO_LONG" || lower.includes("password too long")) {
+    return "密码太长了";
+  }
+  if (code === "INVALID_EMAIL" || lower.includes("invalid email")) {
+    return "邮箱格式不正确";
+  }
+  if (code === "MISSING_RESPONSE") return "请先完成人机验证";
+  if (code === "VERIFICATION_FAILED" || lower.includes("captcha")) return "人机验证失败，请再试一次";
+  if (status === 429) return "操作太频繁了，稍等一会儿再试";
+  if (status >= 500) return "账号服务开小差了，请稍后再试";
+  return message || `请求失败（${status}）`;
+}
+
+/* ---------- 导航栏 ---------- */
+
+function renderNav() {
+  const mount = state.elements.nav;
+  if (!mount) return;
+  mount.classList.add("tk-auth-slot");
+  if (!state.authReady) {
+    mount.innerHTML = '<span class="tk-user-skeleton" aria-hidden="true"></span>';
+    return;
+  }
+  if (state.user) {
+    mount.innerHTML = `<div class="tk-user">
+      ${avatarHtml(state.user, "tk-avatar-sm")}
+      <span class="tk-user-name" title="${escapeHtml(state.user.email || state.user.name)}">${escapeHtml(state.user.name)}</span>
+      <button type="button" class="tk-text-btn" data-tk-action="logout">退出</button>
+    </div>`;
+    return;
+  }
+  mount.innerHTML = `<button type="button" class="tk-login-btn" data-tk-action="open-login">${ICONS.user}<span>登录</span></button>`;
+}
+
+/* ---------- 登录 / 注册弹窗 ---------- */
+
+function ensureModal() {
+  if (state.elements.modal) return state.elements.modal;
+  const modal = document.createElement("div");
+  modal.className = "tk-modal";
+  modal.hidden = true;
+  modal.dataset.mode = "login";
+  modal.innerHTML = `
+    <div class="tk-modal-backdrop" data-tk-modal-close></div>
+    <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="tk-modal-title">
+      <button type="button" class="tk-modal-close" data-tk-modal-close aria-label="关闭登录弹窗">${ICONS.close}</button>
+      <div class="tk-modal-brand"><span class="tk-brand-mark">${ICONS.whale}</span><span>Tinkerlog 统一账号</span></div>
+      <h3 class="tk-modal-title" id="tk-modal-title" data-tk-modal-title>欢迎回来</h3>
+      <p class="tk-modal-sub" data-tk-modal-sub>登录一次，评论区和以后新增的功能都能直接用。</p>
+      <div class="tk-tabs" role="tablist" aria-label="登录或注册">
+        <span class="tk-tab-indicator" aria-hidden="true"></span>
+        <button type="button" class="tk-tab is-active" role="tab" aria-selected="true" data-tk-tab="login">登录</button>
+        <button type="button" class="tk-tab" role="tab" aria-selected="false" data-tk-tab="register">注册</button>
+      </div>
+      <form class="tk-form" data-tk-form novalidate>
+        <div class="tk-field tk-field-name">
+          <label for="tk-name">昵称</label>
+          <input id="tk-name" name="name" type="text" maxlength="24" autocomplete="nickname" placeholder="评论里显示的名字">
+        </div>
+        <div class="tk-field">
+          <label for="tk-email">邮箱</label>
+          <input id="tk-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div class="tk-field">
+          <label for="tk-password">密码</label>
+          <div class="tk-password-wrap">
+            <input id="tk-password" name="password" type="password" autocomplete="current-password" placeholder="输入密码">
+            <button type="button" class="tk-eye" data-tk-action="toggle-password" aria-label="显示密码">${ICONS.eye}</button>
+          </div>
+        </div>
+        <div class="tk-form-error" data-tk-form-error role="alert" hidden></div>
+        <div class="tk-captcha" data-tk-auth-captcha></div>
+        <button type="submit" class="tk-btn tk-btn-primary tk-submit" data-tk-submit><span data-tk-submit-label>登录</span></button>
+      </form>
+      <p class="tk-modal-foot">不发送邮件验证码。登录状态由本站统一账号系统保存，仅用于登录与评论。</p>
+    </div>`;
+  document.body.appendChild(modal);
+  state.elements.modal = modal;
+
+  modal.addEventListener("click", onModalClick);
+  modal.addEventListener("submit", onAuthSubmit);
+  modal.addEventListener("input", (event) => {
+    if (event.target.closest("[data-tk-form]")) hideFormError();
+  });
+  return modal;
+}
+
+function updateModalModeUI() {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  const isRegister = state.modalMode === "register";
+  modal.dataset.mode = state.modalMode;
+  modal.querySelectorAll("[data-tk-tab]").forEach((tab) => {
+    const active = tab.dataset.tkTab === state.modalMode;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  modal.querySelector("[data-tk-modal-title]").textContent = isRegister ? "创建你的账号" : "欢迎回来";
+  modal.querySelector("[data-tk-modal-sub]").textContent = isRegister
+    ? "注册后自动登录。同一个账号，评论区和其他接入的服务都能用。"
+    : "登录一次，评论区和以后新增的功能都能直接用。";
+  modal.querySelector("[data-tk-submit-label]").textContent = isRegister ? "注册并登录" : "登录";
+  const password = modal.querySelector('input[name="password"]');
+  password.placeholder = isRegister ? "设置密码，至少 8 位" : "输入密码";
+  password.autocomplete = isRegister ? "new-password" : "current-password";
+  password.type = "password";
+  const eye = modal.querySelector(".tk-eye");
+  if (eye) {
+    eye.innerHTML = ICONS.eye;
+    eye.setAttribute("aria-label", "显示密码");
+  }
+}
+
+function resetAuthCaptcha() {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  if (state.authCaptcha) {
+    state.authCaptcha.destroy();
+    state.authCaptcha = null;
+  }
+  const box = modal.querySelector("[data-tk-auth-captcha]");
+  if (box) {
+    box.innerHTML = "";
+    state.authCaptcha = new CaptchaBox(box, {
+      siteKey: state.config?.turnstileSiteKey || "",
+      mock: state.config?.turnstileMock,
+      onToken: () => {},
+    });
+  }
+}
+
+function openAuthModal(mode = "login") {
+  if (!state.config) {
+    if (state.fatalError) {
+      bootstrap();
+      showToast("正在重新连接账号服务…");
+    } else {
+      showToast("账号服务还在加载，稍等一下");
+    }
+    return;
+  }
+  if (!["login", "register"].includes(mode)) mode = "login";
+  const modal = ensureModal();
+  state.modalOpen = true;
+  state.modalMode = mode;
+  state.authSubmitting = false;
+  clearTimeout(modal._hideTimer);
+  modal.hidden = false;
+  document.body.classList.add("tk-no-scroll");
+
+  const form = modal.querySelector("[data-tk-form]");
+  form.reset();
+  hideFormError();
+  updateModalModeUI();
+  setAuthSubmitting(false);
+  resetAuthCaptcha();
+
+  requestAnimationFrame(() => {
+    modal.classList.add("is-open");
+    setTimeout(() => {
+      if (!state.modalOpen) return;
+      const first = modal.querySelector(state.modalMode === "register" ? 'input[name="name"]' : 'input[name="email"]');
+      first?.focus();
+    }, 180);
+  });
+}
+
+function switchAuthMode(mode) {
+  if (state.authSubmitting || mode === state.modalMode) return;
+  state.modalMode = mode;
+  const modal = state.elements.modal;
+  hideFormError();
+  updateModalModeUI();
+  resetAuthCaptcha();
+  const first = modal.querySelector(mode === "register" ? 'input[name="name"]' : 'input[name="email"]');
+  first?.focus();
+}
+
+function closeAuthModal() {
+  const modal = state.elements.modal;
+  if (!modal || !state.modalOpen) return;
+  state.modalOpen = false;
+  state.authSubmitting = false;
+  modal.classList.remove("is-open");
+  document.body.classList.remove("tk-no-scroll");
+  if (state.authCaptcha) {
+    state.authCaptcha.destroy();
+    state.authCaptcha = null;
+  }
+  clearTimeout(modal._hideTimer);
+  modal._hideTimer = setTimeout(() => {
+    if (!state.modalOpen) modal.hidden = true;
+  }, 240);
+}
+
+function showFormError(message) {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  const box = modal.querySelector("[data-tk-form-error]");
+  box.textContent = message;
+  box.hidden = false;
+}
+
+function hideFormError() {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  const box = modal.querySelector("[data-tk-form-error]");
+  if (box) {
+    box.hidden = true;
+    box.textContent = "";
+  }
+}
+
+function setAuthSubmitting(busy) {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  const button = modal.querySelector("[data-tk-submit]");
+  const label = modal.querySelector("[data-tk-submit-label]");
+  if (button) button.disabled = busy;
+  if (label) {
+    if (busy) label.textContent = state.modalMode === "register" ? "正在注册…" : "正在登录…";
+    else label.textContent = state.modalMode === "register" ? "注册并登录" : "登录";
+  }
+  modal.querySelectorAll("input").forEach((input) => {
+    input.disabled = busy;
+  });
+}
+
+function onModalClick(event) {
+  if (event.target.closest("[data-tk-modal-close]")) {
+    closeAuthModal();
+    return;
+  }
+  const tab = event.target.closest("[data-tk-tab]");
+  if (tab && state.modalOpen) {
+    switchAuthMode(tab.dataset.tkTab);
+    return;
+  }
+  const actionButton = event.target.closest("[data-tk-action]");
+  if (actionButton?.dataset.tkAction === "toggle-password") {
+    const modal = state.elements.modal;
+    const password = modal.querySelector('input[name="password"]');
+    const eye = actionButton;
+    const show = password.type === "password";
+    password.type = show ? "text" : "password";
+    eye.innerHTML = show ? ICONS.eyeOff : ICONS.eye;
+    eye.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+    password.focus();
+  }
+}
+
+async function onAuthSubmit(event) {
+  event.preventDefault();
+  if (state.authSubmitting) return;
+  const modal = state.elements.modal;
+  const form = modal.querySelector("[data-tk-form]");
+  const mode = state.modalMode;
+  const name = String(form.elements.namedItem("name")?.value || "").trim();
+  const email = String(form.elements.namedItem("email")?.value || "").trim();
+  const password = String(form.elements.namedItem("password")?.value || "");
+
+  hideFormError();
+  if (mode === "register") {
+    const nameLength = Array.from(name).length;
+    if (nameLength < 1 || nameLength > 24) {
+      showFormError("昵称请控制在 1~24 个字");
+      form.elements.namedItem("name")?.focus();
+      return;
+    }
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showFormError("请输入正确的邮箱地址");
+    form.elements.namedItem("email")?.focus();
+    return;
+  }
+  if (mode === "register") {
+    if (password.length < 8) {
+      showFormError("密码至少需要 8 位");
+      form.elements.namedItem("password")?.focus();
+      return;
+    }
+    if (Array.from(password).length > 128) {
+      showFormError("密码太长了");
+      return;
+    }
+  } else if (!password) {
+    showFormError("请输入密码");
+    form.elements.namedItem("password")?.focus();
+    return;
+  }
+
+  const captcha = state.authCaptcha;
+  if (!captcha || !captcha.token) {
+    showFormError(state.config?.turnstileMock ? "请先点击上方的人机验证" : "请先完成上方的人机验证");
+    return;
+  }
+
+  state.authSubmitting = true;
+  setAuthSubmitting(true);
+  try {
+    const path = mode === "register" ? "/sign-up/email" : "/sign-in/email";
+    const body = mode === "register" ? { name, email, password } : { email, password };
+    const { response, data } = await apiFetch(joinUrl(state.apiBase, `/api/auth${path}`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-captcha-response": captcha.token },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok || !data?.user) {
+      throw new Error(mapAuthError(data, response.status));
+    }
+    state.user = data.user;
+    state.authReady = true;
+    state.authSubmitting = false;
+    closeAuthModal();
+    renderNav();
+    renderEditor();
+    await loadComments();
+    if (state.pendingReplyId) {
+      const target = state.comments.find((item) => item.id === state.pendingReplyId);
+      state.pendingReplyId = null;
+      if (target) {
+        state.replyTo = target;
+        renderEditor();
+      }
+    }
+    showToast(mode === "register" ? "注册成功，已自动登录" : "登录成功，欢迎回来");
+    if (state.replyTo) focusTextarea();
+  } catch (error) {
+    showFormError(error?.message || "操作失败，请稍后再试");
+    state.authCaptcha?.reset();
+  } finally {
+    if (state.authSubmitting) {
+      state.authSubmitting = false;
+      setAuthSubmitting(false);
+    }
+  }
+}
+
+async function handleLogout() {
+  if (!state.config) return;
+  let ok = false;
+  try {
+    const { response } = await apiFetch(joinUrl(state.apiBase, "/api/auth/sign-out"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    ok = response.ok;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    showToast("退出失败，请检查网络后重试");
+    return;
+  }
+  state.user = null;
+  state.replyTo = null;
+  state.pendingReplyId = null;
+  state.draft = "";
+  state.captchaPending = false;
+  renderNav();
+  renderEditor();
+  await loadComments();
+  showToast("已退出登录");
+}
+
+/* ---------- 评论区 ---------- */
+
+function renderShell() {
+  const mount = state.elements.comments;
+  if (!mount) return;
+  mount.classList.add("tk-root");
+  mount.innerHTML = `<div class="tk-comments">
+    <div class="tk-comments-head">
+      <div>
+        <h2 class="tk-comments-title">评论</h2>
+        <p class="tk-comments-sub">一个账号，评论区和其他服务都能用</p>
+      </div>
+      <span class="tk-count" data-tk-count></span>
+    </div>
+    <div data-tk-editor></div>
+    <div class="tk-list" data-tk-list></div>
+  </div>`;
+  renderEditor();
+  renderList();
+  updateCount();
+}
+
+function renderEditor() {
+  if (!state.elements.comments) return;
+  const container = state.elements.comments.querySelector("[data-tk-editor]");
+  if (!container) return;
+
+  hideCommentCaptcha();
+  state.captchaPending = false;
+
+  if (state.fatalError) {
+    container.innerHTML = "";
+    return;
+  }
+
+  if (!state.authReady) {
+    container.innerHTML = `<div class="tk-editor"><div class="tk-editor-skeleton">
+      <span class="tk-sk tk-sk-avatar"></span>
+      <div class="tk-sk-grow"><span class="tk-sk tk-sk-line" style="width:32%"></span><span class="tk-sk tk-sk-line" style="width:86%"></span><span class="tk-sk tk-sk-line" style="width:58%"></span></div>
+    </div></div>`;
+    return;
+  }
+
+  if (!state.user) {
+    container.innerHTML = `<div class="tk-editor tk-editor-locked">
+      <span class="tk-locked-icon">${ICONS.chat}</span>
+      <div class="tk-locked-text">
+        <strong>登录后参与评论</strong>
+        <span>和账号共用同一个登录态，不用再注册第二遍。</span>
+      </div>
+      <button type="button" class="tk-btn tk-btn-primary" data-tk-action="open-login">登录 / 注册</button>
+    </div>`;
+    return;
+  }
+
+  const reply = state.replyTo && state.comments.some((item) => item.id === state.replyTo.id) ? state.replyTo : null;
+  if (state.replyTo && !reply) state.replyTo = null;
+
+  container.innerHTML = `<div class="tk-editor tk-editor-active">
+    ${reply ? `<div class="tk-reply-banner"><span>回复 <strong>@${escapeHtml(reply.author.name)}</strong></span><button type="button" data-tk-action="cancel-reply">取消回复</button></div>` : ""}
+    <div class="tk-editor-main">
+      ${avatarHtml(state.user)}
+      <textarea class="tk-textarea" data-tk-draft maxlength="2000" placeholder="说点什么吧…（Ctrl + Enter 快速发表）" aria-label="评论内容"></textarea>
+    </div>
+    <div class="tk-editor-foot">
+      <span class="tk-as-user">以 <strong>${escapeHtml(state.user.name)}</strong> 的身份评论</span>
+      <div class="tk-editor-right">
+        <span class="tk-counter" data-tk-counter>0 / 2000</span>
+        <button type="button" class="tk-btn tk-btn-primary" data-tk-action="submit-comment">发表评论</button>
+      </div>
+    </div>
+    <div class="tk-inline-error" data-tk-comment-error role="alert" hidden></div>
+    <div class="tk-comment-captcha" data-tk-comment-captcha hidden></div>
+  </div>`;
+
+  const textarea = container.querySelector("[data-tk-draft]");
+  textarea.value = state.draft;
+  updateCounter();
+}
+
+function updateCounter() {
+  if (!state.elements.comments) return;
+  const counter = state.elements.comments.querySelector("[data-tk-counter]");
+  const textarea = state.elements.comments.querySelector("[data-tk-draft]");
+  if (!counter || !textarea) return;
+  const length = Array.from(textarea.value).length;
+  counter.textContent = `${length} / 2000`;
+  counter.classList.toggle("is-warn", length > 1900);
+}
+
+function skeletonCards() {
+  return [0, 1]
+    .map(
+      () => `<div class="tk-skeleton-card">
+        <span class="tk-sk tk-sk-avatar"></span>
+        <div class="tk-sk-grow"><span class="tk-sk tk-sk-line" style="width:26%"></span><span class="tk-sk tk-sk-line" style="width:92%"></span><span class="tk-sk tk-sk-line" style="width:64%"></span></div>
+      </div>`,
+    )
+    .join("");
+}
+
+function commentHtml(comment) {
+  return `<article class="tk-comment ${comment.isOwn ? "tk-own" : ""}" data-comment-id="${escapeHtml(comment.id)}">
+    ${avatarHtml(comment.author)}
+    <div class="tk-comment-main">
+      <div class="tk-comment-head">
+        <span class="tk-name">${escapeHtml(comment.author.name)}</span>
+        ${comment.isOwn ? '<span class="tk-badge">我</span>' : ""}
+        <time class="tk-time" datetime="${escapeHtml(comment.createdAt)}" title="${escapeHtml(absoluteTime(comment.createdAt))}">${escapeHtml(relativeTime(comment.createdAt))}</time>
+      </div>
+      <div class="tk-comment-text">${formatContent(comment.content)}</div>
+      <div class="tk-comment-actions">
+        ${!comment.parentId ? `<button type="button" data-tk-action="reply" data-tk-id="${escapeHtml(comment.id)}">回复</button>` : ""}
+        ${comment.isOwn ? `<button type="button" class="tk-danger" data-tk-action="delete" data-tk-id="${escapeHtml(comment.id)}">删除</button>` : ""}
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderList() {
+  if (!state.elements.comments) return;
+  const list = state.elements.comments.querySelector("[data-tk-list]");
+  if (!list) return;
+
+  if (state.fatalError) {
+    list.innerHTML = `<div class="tk-empty">
+      <strong>评论加载失败</strong>
+      <span>${escapeHtml(state.fatalError)}</span>
+      <button type="button" class="tk-btn tk-btn-primary" data-tk-action="retry-bootstrap">重新连接</button>
+    </div>`;
+    return;
+  }
+
+  if (state.commentsLoading && state.comments.length === 0) {
+    list.innerHTML = skeletonCards();
+    return;
+  }
+
+  if (state.commentsError) {
+    list.innerHTML = `<div class="tk-empty">
+      <strong>评论加载失败</strong>
+      <span>${escapeHtml(state.commentsError)}</span>
+      <button type="button" class="tk-btn tk-btn-primary" data-tk-action="retry-comments">重试</button>
+    </div>`;
+    return;
+  }
+
+  if (state.comments.length === 0) {
+    list.innerHTML = `<div class="tk-empty">
+      ${ICONS.whaleEmpty}
+      <strong>还没有评论</strong>
+      <span>${state.user ? "来坐第一排，说点什么吧。" : "登录后来说第一句吧。"}</span>
+    </div>`;
+    return;
+  }
+
+  const byId = new Map(state.comments.map((comment) => [comment.id, comment]));
+  const roots = [];
+  const replies = new Map();
+  for (const comment of state.comments) {
+    if (comment.parentId && byId.has(comment.parentId)) {
+      if (!replies.has(comment.parentId)) replies.set(comment.parentId, []);
+      replies.get(comment.parentId).push(comment);
+    } else {
+      roots.push(comment);
+    }
+  }
+
+  list.innerHTML = roots
+    .map((comment, index) => {
+      const children = replies.get(comment.id) || [];
+      return `<div class="tk-thread" style="animation-delay:${Math.min(index * 40, 240)}ms">
+        ${commentHtml(comment)}
+        ${children.length ? `<div class="tk-replies">${children.map(commentHtml).join("")}</div>` : ""}
+      </div>`;
+    })
+    .join("");
+}
+
+function updateCount() {
+  if (!state.elements.comments) return;
+  const badge = state.elements.comments.querySelector("[data-tk-count]");
+  if (!badge) return;
+  if (state.fatalError) badge.textContent = "";
+  else if (state.commentsLoading) badge.textContent = "加载中";
+  else badge.textContent = `共 ${state.comments.length} 条`;
+}
+
+async function loadSession() {
+  try {
+    const { response, data } = await apiFetch(`${state.authBase}/get-session`);
+    state.user = response.ok && data?.user ? data.user : null;
+  } catch {
+    state.user = null;
+  }
+  state.authReady = true;
+  renderNav();
+  renderEditor();
+}
+
+async function loadComments() {
+  state.commentsLoading = true;
+  state.commentsError = null;
+  if (state.comments.length === 0) renderList();
+  updateCount();
+  try {
+    const { response, data } = await apiFetch(`${state.commentsBase}?page=${encodeURIComponent(state.page)}`);
+    if (!response.ok || !data?.ok) throw new Error(data?.message || "加载失败，请稍后再试");
+    state.comments = Array.isArray(data.items) ? data.items : [];
+  } catch (error) {
+    state.commentsError = error?.message || "网络异常，请稍后再试";
+  } finally {
+    state.commentsLoading = false;
+    renderList();
+    updateCount();
+  }
+}
+
+function focusTextarea() {
+  if (!state.elements.comments) return;
+  const textarea = state.elements.comments.querySelector("[data-tk-draft]");
+  if (!textarea) return;
+  textarea.focus({ preventScroll: true });
+  const end = textarea.value.length;
+  try {
+    textarea.setSelectionRange(end, end);
+  } catch {
+    // ignore
+  }
+}
+
+function startReply(id) {
+  const target = state.comments.find((comment) => comment.id === id);
+  if (!target) return;
+  if (!state.user) {
+    state.pendingReplyId = id;
+    openAuthModal("login");
+    return;
+  }
+  state.replyTo = target;
+  state.pendingReplyId = null;
+  renderEditor();
+  focusTextarea();
+  requestAnimationFrame(() => {
+    state.elements.comments
+      ?.querySelector("[data-tk-editor]")
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+  });
+}
+
+function setCommentBusy(busy) {
+  if (!state.elements.comments) return;
+  const button = state.elements.comments.querySelector('[data-tk-action="submit-comment"]');
+  const textarea = state.elements.comments.querySelector("[data-tk-draft]");
+  if (button) {
+    button.disabled = busy;
+    button.textContent = busy ? "发表中…" : "发表评论";
+  }
+  if (textarea) textarea.disabled = busy;
+}
+
+function showCommentError(message) {
+  const box = state.elements.comments?.querySelector("[data-tk-comment-error]");
+  if (!box) {
+    showToast(message);
+    return;
+  }
+  box.textContent = message;
+  box.hidden = false;
+}
+
+function hideCommentError() {
+  const box = state.elements.comments?.querySelector("[data-tk-comment-error]");
+  if (!box) return;
+  box.hidden = true;
+  box.textContent = "";
+}
+
+function hideCommentCaptcha() {
+  if (state.commentCaptcha) {
+    state.commentCaptcha.destroy();
+    state.commentCaptcha = null;
+  }
+  const wrapper = state.elements.comments?.querySelector("[data-tk-comment-captcha]");
+  if (wrapper) {
+    wrapper.hidden = true;
+    wrapper.innerHTML = "";
+  }
+  state.captchaPending = false;
+}
+
+function showCommentCaptcha() {
+  if (!state.elements.comments || !state.config) return;
+  const wrapper = state.elements.comments.querySelector("[data-tk-comment-captcha]");
+  if (!wrapper) return;
+  if (state.commentCaptcha) {
+    state.commentCaptcha.destroy();
+    state.commentCaptcha = null;
+  }
+  state.captchaPending = true;
+  wrapper.hidden = false;
+  wrapper.innerHTML = `<p class="tk-captcha-hint">这次评论触发了风控，完成人机验证后会自动发表。</p><div data-tk-comment-captcha-box></div>`;
+  const box = wrapper.querySelector("[data-tk-comment-captcha-box]");
+  state.commentCaptcha = new CaptchaBox(box, {
+    siteKey: state.config.turnstileSiteKey,
+    mock: state.config.turnstileMock,
+    onToken: (token) => {
+      if (token) submitComment(token);
+    },
+  });
+  requestAnimationFrame(() => {
+    wrapper.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
+  });
+}
+
+async function submitComment(captchaToken) {
+  if (state.submitting || !state.elements.comments) return;
+  if (!state.config) {
+    showToast("服务还没准备好，稍等一下");
+    return;
+  }
+  if (!state.user) {
+    openAuthModal("login");
+    return;
+  }
+  if (!captchaToken && state.captchaPending) {
+    state.elements.comments
+      .querySelector("[data-tk-comment-captcha]")
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
+    showToast("请先完成上方的人机验证");
+    return;
+  }
+
+  const content = state.draft.trim();
+  const length = Array.from(content).length;
+  if (length === 0) {
+    showCommentError("评论内容不能为空");
+    focusTextarea();
+    return;
+  }
+  if (length > 2000) {
+    showCommentError("评论最多 2000 个字");
+    return;
+  }
+
+  hideCommentError();
+  state.submitting = true;
+  setCommentBusy(true);
+
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (captchaToken) headers["x-captcha-response"] = captchaToken;
+    const replyTo = state.replyTo && state.comments.some((item) => item.id === state.replyTo.id) ? state.replyTo : null;
+    const { response, data } = await apiFetch(state.commentsBase, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ page: state.page, content, parentId: replyTo?.id || null }),
+    });
+
+    if (!response.ok || !data?.ok) {
+      const code = data?.code;
+      if (code === "CAPTCHA_REQUIRED") {
+        state.submitting = false;
+        setCommentBusy(false);
+        showCommentCaptcha();
+        return;
+      }
+      if (code === "CAPTCHA_FAILED") {
+        state.submitting = false;
+        setCommentBusy(false);
+        state.commentCaptcha?.reset();
+        showCommentError("人机验证失败，请再试一次");
+        return;
+      }
+      if (code === "CAPTCHA_UNAVAILABLE") {
+        state.submitting = false;
+        setCommentBusy(false);
+        showCommentError("人机验证服务暂时不可用，请稍后再试");
+        return;
+      }
+      if (code === "UNAUTHORIZED") {
+        state.submitting = false;
+        state.user = null;
+        setCommentBusy(false);
+        renderNav();
+        renderEditor();
+        openAuthModal("login");
+        showToast("登录已失效，请重新登录");
+        return;
+      }
+      throw new Error(data?.message || "评论发表失败，请稍后再试");
+    }
+
+    const wasCaptcha = Boolean(data.captchaVerified);
+    state.comments.push(data.comment);
+    state.draft = "";
+    state.replyTo = null;
+    state.pendingReplyId = null;
+    state.submitting = false;
+    hideCommentCaptcha();
+    renderEditor();
+    renderList();
+    updateCount();
+    showToast(wasCaptcha ? "人机验证通过，评论已发表" : "评论已发表");
+    requestAnimationFrame(() => {
+      const node = state.elements.comments?.querySelector(`[data-comment-id="${data.comment.id}"]`);
+      node?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+    });
+  } catch (error) {
+    showCommentError(error?.message || "网络异常，请稍后再试");
+  } finally {
+    if (state.submitting) {
+      state.submitting = false;
+      setCommentBusy(false);
+    }
+  }
+}
+
+async function handleDelete(id) {
+  const target = state.comments.find((comment) => comment.id === id);
+  if (!target) return;
+  const hasReplies = state.comments.some((comment) => comment.parentId === id);
+  const question = `确定删除这条评论吗？${hasReplies ? "它下面的回复也会一起删除。" : ""}`;
+  if (!window.confirm(question)) return;
+  try {
+    const { response, data } = await apiFetch(`${state.commentsBase}/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok || !data?.ok) {
+      if (data?.code === "UNAUTHORIZED") {
+        state.user = null;
+        renderNav();
+        renderEditor();
+        openAuthModal("login");
+      }
+      throw new Error(data?.message || "删除失败，请稍后再试");
+    }
+    state.comments = state.comments.filter((comment) => comment.id !== id && comment.parentId !== id);
+    if (state.replyTo && !state.comments.some((comment) => comment.id === state.replyTo.id)) {
+      state.replyTo = null;
+    }
+    renderEditor();
+    renderList();
+    updateCount();
+    showToast("评论已删除");
+  } catch (error) {
+    showToast(error?.message || "删除失败，请稍后再试");
+  }
+}
+
+/* ---------- 事件委托 ---------- */
+
+function onNavClick(event) {
+  const button = event.target.closest("[data-tk-action]");
+  if (!button) return;
+  if (button.dataset.tkAction === "open-login") openAuthModal("login");
+  else if (button.dataset.tkAction === "logout") handleLogout();
+}
+
+function onCommentsClick(event) {
+  const button = event.target.closest("[data-tk-action]");
+  if (!button || !state.elements.comments.contains(button)) return;
+  const action = button.dataset.tkAction;
+  if (action === "open-login") openAuthModal("login");
+  else if (action === "retry-bootstrap") retryBootstrap();
+  else if (action === "retry-comments") loadComments();
+  else if (action === "cancel-reply") {
+    state.replyTo = null;
+    renderEditor();
+    focusTextarea();
+  } else if (action === "submit-comment") submitComment();
+  else if (action === "reply") startReply(button.dataset.tkId);
+  else if (action === "delete") handleDelete(button.dataset.tkId);
+}
+
+function onCommentsInput(event) {
+  if (event.target.matches("[data-tk-draft]")) {
+    state.draft = event.target.value;
+    updateCounter();
+    hideCommentError();
+  }
+}
+
+function onCommentsKeydown(event) {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && event.target.matches("[data-tk-draft]")) {
+    event.preventDefault();
+    submitComment();
+  }
+}
+
+function onDocumentKeydown(event) {
+  if (!state.modalOpen) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeAuthModal();
+    return;
+  }
+  if (event.key === "Tab") {
+    const modal = state.elements.modal;
+    const card = modal?.querySelector(".tk-modal-card");
+    if (!card) return;
+    const focusables = [
+      ...card.querySelectorAll('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+    ].filter((element) => element.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+}
+
+/* ---------- 启动 ---------- */
+
+async function retryBootstrap() {
+  await bootstrap();
+}
+
+async function bootstrap() {
+  state.fatalError = null;
+  state.authReady = false;
+  state.commentsLoading = true;
+  state.commentsError = null;
+  renderNav();
+  renderShell();
+
+  try {
+    const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/config"));
+    if (!response.ok || !data?.ok) throw new Error("config failed");
+    state.config = data;
+    state.authBase = joinUrl(state.apiBase, "/api/auth");
+    state.commentsBase = joinUrl(state.apiBase, "/api/comments");
+  } catch {
+    state.config = null;
+    state.fatalError = "连接不上账号服务，请确认后端已启动，或稍后再试。";
+    state.authReady = true;
+    state.commentsLoading = false;
+    state.user = null;
+    renderNav();
+    renderShell();
+    return;
+  }
+
+  await Promise.all([loadSession(), loadComments()]);
+}
+
+export async function initTinkAuth(options = {}) {
+  if (typeof options.apiBase === "string") state.apiBase = stripTrailingSlash(options.apiBase);
+  state.elements.nav =
+    typeof options.navMount === "string" ? document.querySelector(options.navMount) : options.navMount || null;
+  state.elements.comments =
+    typeof options.commentsMount === "string"
+      ? document.querySelector(options.commentsMount)
+      : options.commentsMount || null;
+
+  if (state.elements.comments) {
+    state.page = options.page || state.elements.comments.dataset.page || window.location.pathname;
+  }
+
+  ensureToast();
+  if (!state.listenersBound) {
+    document.addEventListener("keydown", onDocumentKeydown);
+    state.listenersBound = true;
+  }
+  if (state.elements.nav) state.elements.nav.addEventListener("click", onNavClick);
+  if (state.elements.comments) {
+    state.elements.comments.addEventListener("click", onCommentsClick);
+    state.elements.comments.addEventListener("input", onCommentsInput);
+    state.elements.comments.addEventListener("keydown", onCommentsKeydown);
+  }
+  state.inited = true;
+  await bootstrap();
+}
+
+export default initTinkAuth;
