@@ -16,6 +16,7 @@ const state = {
   fatalError: null,
   user: null,
   authReady: false,
+  sessionCheckedAt: 0,
   page: "/",
   comments: [],
   commentsLoading: false,
@@ -90,6 +91,72 @@ function avatarHtml(user, extraClass = "") {
     return `<span class="${cls}" style="--tk-avatar-hue:${hue}"><img src="${escapeHtml(user.image)}" alt="" loading="lazy"></span>`;
   }
   return `<span class="${cls}" style="--tk-avatar-hue:${hue}" aria-hidden="true">${escapeHtml(initial.toUpperCase())}</span>`;
+}
+
+/* ---------- 登录态缓存（先显示上次资料，再后台校验） ---------- */
+
+const USER_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
+const SESSION_REVALIDATE_MS = 60 * 1000;
+
+function userDisplayKey(user) {
+  if (!user) return "";
+  return [user.id || "", user.name || "", user.email || "", user.image || ""].join("|");
+}
+
+function authRenderKey() {
+  return `${state.authReady ? "ready" : "loading"}:${userDisplayKey(state.user)}`;
+}
+
+function userCacheKey() {
+  return `tink-auth:user:${state.apiBase || "default"}`;
+}
+
+function normalizeCachedUser(user) {
+  if (!user || typeof user.id !== "string" || !user.id || typeof user.name !== "string" || !user.name) {
+    return null;
+  }
+  return {
+    id: user.id,
+    name: user.name,
+    email: typeof user.email === "string" ? user.email : "",
+    image: typeof user.image === "string" && user.image ? user.image : null,
+  };
+}
+
+function readCachedUser() {
+  try {
+    const key = userCacheKey();
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    const savedAt = Number(cached?.savedAt || 0);
+    if (!savedAt || Date.now() - savedAt > USER_CACHE_TTL) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    const user = normalizeCachedUser(cached?.user);
+    if (!user) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+function cacheUser(user) {
+  try {
+    const key = userCacheKey();
+    const safeUser = normalizeCachedUser(user);
+    if (!safeUser) {
+      window.localStorage.removeItem(key);
+      return;
+    }
+    window.localStorage.setItem(key, JSON.stringify({ user: safeUser, savedAt: Date.now() }));
+  } catch {
+    // 隐私模式、容量不足或旧浏览器禁用了 localStorage 时，退回正常网络加载。
+  }
 }
 
 const MD_TOKEN_RE = /\u0000PH(\d+)\u0000/g;
@@ -526,20 +593,28 @@ function renderNav() {
   const mount = state.elements.nav;
   if (!mount) return;
   mount.classList.add("tk-auth-slot");
+
+  let renderKey;
+  let html;
   if (!state.authReady) {
-    mount.innerHTML = '<span class="tk-user-skeleton" aria-hidden="true"></span>';
-    return;
-  }
-  if (state.user) {
-    mount.innerHTML = `<div class="tk-user">
+    renderKey = "loading";
+    html = '<span class="tk-user-skeleton" aria-hidden="true"></span>';
+  } else if (state.user) {
+    renderKey = `user:${userDisplayKey(state.user)}`;
+    html = `<div class="tk-user">
       ${avatarHtml(state.user, "tk-avatar-sm")}
       <span class="tk-user-name" title="${escapeHtml(state.user.email || state.user.name)}">${escapeHtml(state.user.name)}</span>
       <button type="button" class="tk-text-btn" data-tk-action="open-profile" title="修改头像和昵称">设置</button>
       <button type="button" class="tk-text-btn" data-tk-action="logout">退出</button>
     </div>`;
-    return;
+  } else {
+    renderKey = "guest";
+    html = `<button type="button" class="tk-login-btn" data-tk-action="open-login">${ICONS.user}<span>登录</span></button>`;
   }
-  mount.innerHTML = `<button type="button" class="tk-login-btn" data-tk-action="open-login">${ICONS.user}<span>登录</span></button>`;
+
+  if (mount._tkAuthRenderKey === renderKey) return;
+  mount._tkAuthRenderKey = renderKey;
+  mount.innerHTML = html;
 }
 
 /* ---------- 登录 / 注册弹窗 ---------- */
@@ -820,6 +895,8 @@ async function onAuthSubmit(event) {
     }
     state.user = data.user;
     state.authReady = true;
+    state.sessionCheckedAt = Date.now();
+    cacheUser(state.user);
     state.authSubmitting = false;
     closeAuthModal();
     renderNav();
@@ -864,6 +941,8 @@ async function handleLogout() {
     return;
   }
   state.user = null;
+  state.sessionCheckedAt = Date.now();
+  cacheUser(null);
   state.replyTo = null;
   state.pendingReplyId = null;
   state.draft = "";
@@ -1099,6 +1178,7 @@ async function onProfileSubmit(event) {
     });
     if (response.status === 401) {
       state.user = null;
+      cacheUser(null);
       state.profileSaving = false;
       closeProfileModal();
       renderNav();
@@ -1109,6 +1189,7 @@ async function onProfileSubmit(event) {
     }
     if (!response.ok || !data?.ok) throw new Error(data?.message || "保存失败，请稍后再试");
     state.user = { ...state.user, ...data.user };
+    cacheUser(state.user);
     renderNav();
     renderEditor();
     closeProfileModal();
@@ -1429,15 +1510,23 @@ function updateCount() {
 }
 
 async function loadSession() {
+  const previousRenderKey = authRenderKey();
   try {
     const { response, data } = await apiFetch(`${state.authBase}/get-session`);
-    state.user = response.ok && data?.user ? data.user : null;
+    if (response.ok) {
+      state.user = data?.user || null;
+      cacheUser(state.user);
+    } else if (response.status === 401 || response.status === 403) {
+      state.user = null;
+      cacheUser(null);
+    }
   } catch {
-    state.user = null;
+    // 网络抖动时保留已经显示的缓存身份，后续交互仍由服务端校验。
   }
+  state.sessionCheckedAt = Date.now();
   state.authReady = true;
   renderNav();
-  renderEditor();
+  if (previousRenderKey !== authRenderKey()) renderEditor();
 }
 
 async function loadComments() {
@@ -1623,6 +1712,7 @@ async function submitComment(captchaToken) {
       if (code === "UNAUTHORIZED") {
         state.submitting = false;
         state.user = null;
+        cacheUser(null);
         setCommentBusy(false);
         renderNav();
         renderEditor();
@@ -1671,6 +1761,7 @@ async function handleDelete(id) {
     if (!response.ok || !data?.ok) {
       if (data?.code === "UNAUTHORIZED") {
         state.user = null;
+        cacheUser(null);
         renderNav();
         renderEditor();
         openAuthModal("login");
@@ -1779,19 +1870,31 @@ async function retryBootstrap() {
 
 async function bootstrap() {
   state.fatalError = null;
-  state.authReady = false;
+
+  // 先用上次的登录资料立即渲染，避免每次整页进入或 PJAX 都露出骨架屏。
+  if (!state.authReady || !state.user) {
+    const cachedUser = readCachedUser();
+    if (cachedUser) {
+      state.user = cachedUser;
+      state.authReady = true;
+    }
+  }
+
   const hasComments = Boolean(state.elements.comments);
   state.commentsLoading = hasComments;
   state.commentsError = null;
   renderNav();
   if (hasComments) renderShell();
 
+  state.authBase = joinUrl(state.apiBase, "/api/auth");
+  state.commentsBase = joinUrl(state.apiBase, "/api/comments");
+
   try {
-    const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/config"));
-    if (!response.ok || !data?.ok) throw new Error("config failed");
-    state.config = data;
-    state.authBase = joinUrl(state.apiBase, "/api/auth");
-    state.commentsBase = joinUrl(state.apiBase, "/api/comments");
+    if (!state.config) {
+      const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/config"));
+      if (!response.ok || !data?.ok) throw new Error("config failed");
+      state.config = data;
+    }
   } catch {
     state.config = null;
     state.fatalError = "连接不上账号服务，请确认后端已启动，或稍后再试。";
@@ -1803,8 +1906,12 @@ async function bootstrap() {
     return;
   }
 
-  if (hasComments) await Promise.all([loadSession(), loadComments()]);
-  else await loadSession();
+  const shouldCheckSession =
+    !state.sessionCheckedAt || Date.now() - state.sessionCheckedAt > SESSION_REVALIDATE_MS;
+  const tasks = [];
+  if (hasComments) tasks.push(loadComments());
+  if (shouldCheckSession) tasks.push(loadSession());
+  if (tasks.length) await Promise.all(tasks);
 }
 
 export async function initTinkAuth(options = {}) {

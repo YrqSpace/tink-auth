@@ -275,7 +275,25 @@ body.tk-no-scroll {
   width: 86px;
   height: 32px;
   border-radius: 999px;
-  background: var(--tk-surface-2);
+  background: linear-gradient(90deg, transparent 8%, var(--tk-primary-soft) 50%, transparent 92%);
+  background-size: 220% 100%;
+  animation: tk-user-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes tk-user-skeleton-shimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-user-skeleton {
+    animation: none;
+    background: var(--tk-primary-soft);
+  }
 }
 
 /* ---------- 评论区外壳 ---------- */
