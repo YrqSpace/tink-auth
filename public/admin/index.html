@@ -249,6 +249,61 @@
         font-size: 0.75rem;
       }
 
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        border-radius: inherit;
+      }
+
+      .avatar.lg {
+        width: 84px;
+        height: 84px;
+        font-size: 1.7rem;
+      }
+
+      .profile-preview {
+        display: flex;
+        justify-content: center;
+        padding: 4px 0 2px;
+      }
+
+      .profile-upload-actions {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: -4px;
+      }
+
+      .file-input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .field-label {
+        display: block;
+        margin-bottom: 6px;
+        color: var(--text-soft);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .field-hint {
+        margin: 6px 0 0;
+        color: var(--muted);
+        font-size: 0.74rem;
+        line-height: 1.55;
+      }
+
       .btn {
         appearance: none;
         border: 1px solid var(--border);
@@ -1188,6 +1243,39 @@
       </form>
     </dialog>
 
+    <dialog class="modal" id="profileDialog">
+      <form class="modal-card" id="profileForm" novalidate>
+        <div class="modal-head">
+          <h2>编辑用户资料</h2>
+          <button type="button" class="modal-close" data-close-dialog="profileDialog" aria-label="关闭">×</button>
+        </div>
+        <p class="modal-sub" id="profileMeta"></p>
+        <div class="profile-preview" id="profilePreview"></div>
+        <div class="profile-upload-actions">
+          <label class="btn small" for="profileFile">选择本地图片</label>
+          <input class="file-input" id="profileFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+          <button type="button" class="btn small" data-action="clear-user-avatar">移除头像</button>
+        </div>
+        <div>
+          <label class="field-label" for="profileName">昵称</label>
+          <input class="reason-input" id="profileName" type="text" maxlength="24" placeholder="1~24 个字" autocomplete="off" />
+        </div>
+        <div>
+          <label class="field-label" for="profileImageUrl">头像地址（可选）</label>
+          <input class="reason-input" id="profileImageUrl" type="text" maxlength="2048" placeholder="https://... 或 /img/avatar.jpg，也可以直接上传本地图片" autocomplete="off" />
+          <p class="field-hint">上传的本地图片会自动居中裁剪成 160×160 的头像并压缩；也可以填 https 图片地址或站内路径。</p>
+        </div>
+        <div class="form-error" id="profileError" hidden></div>
+        <div class="modal-foot">
+          <span class="modal-count">头像和昵称会同步显示在博客顶栏和评论区。</span>
+          <div class="modal-actions">
+            <button type="button" class="btn" data-close-dialog="profileDialog">取消</button>
+            <button type="submit" class="btn primary" id="profileSave">保存资料</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <script>
@@ -1211,6 +1299,8 @@
           users: { items: [], total: 0, page: 1, pageSize: 20, totalPages: 1, search: "", loading: false, error: "" },
           editingId: null,
           banTarget: null,
+          profileTarget: null,
+          profileImage: "",
         };
 
         const $ = (selector) => document.querySelector(selector);
@@ -1238,7 +1328,10 @@
           return (hash + 200) % 360;
         }
 
-        function avatar(name, extra = "") {
+        function avatar(name, image = "", extra = "") {
+          if (image) {
+            return `<span class="avatar ${extra}"><img src="${esc(image)}" alt="" loading="lazy" /></span>`;
+          }
           const initial = Array.from(String(name || "?").trim())[0] || "?";
           return `<span class="avatar ${extra}" style="--hue:${hashHue(name)}" aria-hidden="true">${esc(initial.toUpperCase())}</span>`;
         }
@@ -1286,7 +1379,7 @@
             return;
           }
           box.innerHTML = `<div class="admin-chip">
-            ${avatar(state.admin.name, "sm")}
+            ${avatar(state.admin.name, state.admin.image, "sm")}
             <span class="chip-name" title="${esc(state.admin.email)}">${esc(state.admin.name)}</span>
             <button type="button" class="chip-logout" data-action="logout">退出</button>
           </div>`;
@@ -1454,7 +1547,7 @@
           return `<article class="item">
             <div class="item-head">
               <div class="author">
-                ${avatar(a.name)}
+                ${avatar(a.name, a.image)}
                 <div class="author-text">
                   <div class="author-name">${esc(a.name || "未知用户")}</div>
                   <div class="author-email">${esc(a.email || "")}</div>
@@ -1609,16 +1702,18 @@
           if (user.isSelf) badges.push('<span class="badge success">当前账号</span>');
           if (user.legacy) badges.push('<span class="badge">Waline 旧用户</span>');
           if (user.banned) badges.push('<span class="badge danger">已封禁</span>');
-          let action = "";
-          if (user.role === "admin") action = '<span class="muted-text">管理员账号不可封禁</span>';
-          else if (user.legacy) action = '<span class="muted-text">旧评论用户，没有登录凭据</span>';
-          else if (user.isSelf) action = '<span class="muted-text">当前登录账号</span>';
-          else if (user.banned) action = `<button type="button" class="btn small success" data-action="unban-user" data-id="${esc(user.id)}">解除封禁</button>`;
-          else action = `<button type="button" class="btn small danger" data-action="ban-user" data-id="${esc(user.id)}">封禁用户</button>`;
+          const actions = [
+            `<button type="button" class="btn small" data-action="edit-user" data-id="${esc(user.id)}">编辑头像 / 昵称</button>`,
+          ];
+          if (user.role === "admin") actions.push('<span class="muted-text">管理员账号不可封禁</span>');
+          else if (user.legacy) actions.push('<span class="muted-text">旧评论用户，没有登录凭据</span>');
+          else if (user.isSelf) actions.push('<span class="muted-text">当前登录账号</span>');
+          else if (user.banned) actions.push(`<button type="button" class="btn small success" data-action="unban-user" data-id="${esc(user.id)}">解除封禁</button>`);
+          else actions.push(`<button type="button" class="btn small danger" data-action="ban-user" data-id="${esc(user.id)}">封禁用户</button>`);
           return `<article class="item user-item ${user.banned ? "is-banned" : ""}">
             <div class="item-head">
               <div class="author">
-                ${avatar(user.name)}
+                ${avatar(user.name, user.image)}
                 <div class="author-text">
                   <div class="author-name">${esc(user.name)}</div>
                   <div class="author-email">${esc(user.email)}</div>
@@ -1632,7 +1727,7 @@
               <span class="mono">${esc(user.id)}</span>
               ${user.banned && user.banReason ? `<span class="ban-reason">封禁原因：${esc(user.banReason)}</span>` : ""}
             </div>
-            <div class="item-actions">${action}</div>
+            <div class="item-actions">${actions.join("")}</div>
           </article>`;
         }
 
@@ -1707,6 +1802,134 @@
           }
         }
 
+        /* ---------- 头像 / 昵称设置 ---------- */
+        function updateProfilePreview() {
+          const name = $("#profileName").value.trim() || "?";
+          $("#profilePreview").innerHTML = avatar(name, state.profileImage, "lg");
+        }
+
+        function openProfileDialog(user) {
+          state.profileTarget = user.id;
+          state.profileImage = user.image || "";
+          $("#profileName").value = user.name;
+          $("#profileImageUrl").value = user.image && !user.image.startsWith("data:") ? user.image : "";
+          $("#profileFile").value = "";
+          $("#profileError").hidden = true;
+          $("#profileMeta").textContent = `${user.name} · ${user.email} · ${user.legacy ? "Waline 旧用户" : user.role === "admin" ? "管理员" : "普通用户"}`;
+          updateProfilePreview();
+          $("#profileDialog").showModal();
+          $("#profileName").focus();
+        }
+
+        async function decodeImageFile(file) {
+          if (typeof createImageBitmap === "function") {
+            try {
+              return await createImageBitmap(file);
+            } catch {
+              // fall through to <img>
+            }
+          }
+          return await new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+              URL.revokeObjectURL(url);
+              resolve(img);
+            };
+            img.onerror = () => {
+              URL.revokeObjectURL(url);
+              reject(new Error("无法读取这张图片"));
+            };
+            img.src = url;
+          });
+        }
+
+        async function fileToAvatarDataUrl(file) {
+          if (!file) return "";
+          if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type)) throw new Error("只支持 PNG / JPG / WebP / GIF 图片");
+          if (file.size > 8 * 1024 * 1024) throw new Error("图片不能超过 8MB");
+          const source = await decodeImageFile(file);
+          const size = 160;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          const sw = Math.min(source.width, source.height);
+          const sx = (source.width - sw) / 2;
+          const sy = (source.height - sw) / 2;
+          ctx.drawImage(source, sx, sy, sw, sw, 0, 0, size, size);
+          source.close?.();
+          let dataUrl = canvas.toDataURL("image/webp", 0.86);
+          if (!dataUrl.startsWith("data:image/")) dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+          if (dataUrl.length > 310000) throw new Error("处理后的头像仍然太大，请换一张更小的图片");
+          return dataUrl;
+        }
+
+        async function handleProfileFile(file) {
+          const errorBox = $("#profileError");
+          errorBox.hidden = true;
+          if (!file) return;
+          try {
+            const dataUrl = await fileToAvatarDataUrl(file);
+            state.profileImage = dataUrl;
+            $("#profileImageUrl").value = "";
+            updateProfilePreview();
+          } catch (error) {
+            $("#profileFile").value = "";
+            errorBox.textContent = error.message || "头像处理失败，请换一张图片";
+            errorBox.hidden = false;
+          }
+        }
+
+        async function saveProfile() {
+          const id = state.profileTarget;
+          if (!id) return;
+          const name = $("#profileName").value.trim();
+          const errorBox = $("#profileError");
+          errorBox.hidden = true;
+          if (!name) {
+            errorBox.textContent = "昵称不能为空";
+            errorBox.hidden = false;
+            return;
+          }
+          if (Array.from(name).length > 24) {
+            errorBox.textContent = "昵称最多 24 个字";
+            errorBox.hidden = false;
+            return;
+          }
+          const button = $("#profileSave");
+          button.disabled = true;
+          button.textContent = "保存中…";
+          try {
+            const data = await api(`/api/admin/users/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              body: { name, image: state.profileImage || null },
+            });
+            const item = state.users.items.find((entry) => entry.id === id);
+            if (item && data.user) {
+              item.name = data.user.name;
+              item.image = data.user.image || null;
+            }
+            if (state.admin && state.admin.id === id && data.user) {
+              state.admin.name = data.user.name;
+              state.admin.image = data.user.image || null;
+              renderHeaderUser();
+            }
+            $("#profileDialog").close();
+            renderUsers();
+            toast("头像和昵称已更新");
+            void loadComments();
+          } catch (error) {
+            if (!handleAuthError(error)) {
+              errorBox.textContent = error.message;
+              errorBox.hidden = false;
+            }
+          } finally {
+            button.disabled = false;
+            button.textContent = "保存资料";
+          }
+        }
+
         /* ---------- 通用分页 ---------- */
         function pagerHtml(kind, data) {
           const page = data.page;
@@ -1771,6 +1994,19 @@
           if (action === "unban-user") {
             const user = state.users.items.find((entry) => entry.id === id);
             if (user) await unbanUser(user);
+            return;
+          }
+          if (action === "edit-user") {
+            const user = state.users.items.find((entry) => entry.id === id);
+            if (user) openProfileDialog(user);
+            return;
+          }
+          if (action === "clear-user-avatar") {
+            state.profileImage = "";
+            $("#profileImageUrl").value = "";
+            $("#profileFile").value = "";
+            $("#profileError").hidden = true;
+            updateProfilePreview();
           }
         }
 
@@ -1807,6 +2043,24 @@
         });
         $("#banReasonInput").addEventListener("input", () => {
           $("#banError").hidden = true;
+        });
+        $("#profileForm").addEventListener("submit", (event) => {
+          event.preventDefault();
+          void saveProfile();
+        });
+        $("#profileName").addEventListener("input", () => {
+          $("#profileError").hidden = true;
+          updateProfilePreview();
+        });
+        $("#profileImageUrl").addEventListener("input", (event) => {
+          const value = event.target.value.trim();
+          if (value) state.profileImage = value;
+          else if (!String(state.profileImage || "").startsWith("data:image/")) state.profileImage = "";
+          $("#profileError").hidden = true;
+          updateProfilePreview();
+        });
+        $("#profileFile").addEventListener("change", (event) => {
+          void handleProfileFile(event.target.files?.[0]);
         });
         $("#commentSearch").addEventListener("input", (event) => debounceSearch("comments", event.target.value));
         $("#userSearch").addEventListener("input", (event) => debounceSearch("users", event.target.value));

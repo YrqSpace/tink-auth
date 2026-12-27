@@ -32,10 +32,13 @@ const state = {
   modalMode: "login",
   authSubmitting: false,
   authCaptcha: null,
+  profileOpen: false,
+  profileImage: "",
+  profileSaving: false,
   listenersBound: false,
   toastTimer: null,
   toastHideTimer: null,
-  elements: { nav: null, comments: null, modal: null, toast: null },
+  elements: { nav: null, comments: null, modal: null, profileModal: null, toast: null },
 };
 
 const ICONS = {
@@ -531,6 +534,7 @@ function renderNav() {
     mount.innerHTML = `<div class="tk-user">
       ${avatarHtml(state.user, "tk-avatar-sm")}
       <span class="tk-user-name" title="${escapeHtml(state.user.email || state.user.name)}">${escapeHtml(state.user.name)}</span>
+      <button type="button" class="tk-text-btn" data-tk-action="open-profile" title="修改头像和昵称">设置</button>
       <button type="button" class="tk-text-btn" data-tk-action="logout">退出</button>
     </div>`;
     return;
@@ -868,6 +872,256 @@ async function handleLogout() {
   renderEditor();
   await loadComments();
   showToast("已退出登录");
+}
+
+/* ---------- 个人资料：头像 / 昵称 ---------- */
+
+function ensureProfileModal() {
+  if (state.elements.profileModal) return state.elements.profileModal;
+  const modal = document.createElement("div");
+  modal.className = "tk-modal tk-profile-modal";
+  modal.hidden = true;
+  modal.innerHTML = `
+    <div class="tk-modal-backdrop" data-tk-profile-close></div>
+    <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="tk-profile-title">
+      <button type="button" class="tk-modal-close" data-tk-profile-close aria-label="关闭账号设置">${ICONS.close}</button>
+      <div class="tk-modal-brand"><span class="tk-brand-mark">${ICONS.whale}</span><span>Tinkerlog 账号设置</span></div>
+      <h3 class="tk-modal-title" id="tk-profile-title">个人资料</h3>
+      <p class="tk-modal-sub">头像和昵称会显示在顶栏和评论区。</p>
+      <div class="tk-profile-preview" data-tk-profile-preview></div>
+      <div class="tk-profile-upload-actions">
+        <label class="tk-btn tk-btn-soft tk-btn-sm" for="tk-profile-file">选择本地图片</label>
+        <input class="tk-file-input" id="tk-profile-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+        <button type="button" class="tk-btn tk-btn-soft tk-btn-sm" data-tk-action="profile-clear-avatar">移除头像</button>
+      </div>
+      <form data-tk-profile-form novalidate>
+        <div class="tk-field">
+          <label for="tk-profile-name">昵称</label>
+          <input id="tk-profile-name" name="name" type="text" maxlength="24" placeholder="1~24 个字" autocomplete="nickname">
+        </div>
+        <div class="tk-field">
+          <label for="tk-profile-url">头像地址（可选）</label>
+          <input id="tk-profile-url" name="image" type="text" maxlength="2048" placeholder="https://... 或 /img/avatar.jpg，也可以上传本地图片" autocomplete="off">
+        </div>
+        <p class="tk-field-hint">本地图片会自动居中裁成 160×160 头像并压缩；也可以填 https 图片地址或站内路径。</p>
+        <div class="tk-form-error" data-tk-profile-error role="alert" hidden></div>
+        <div class="tk-profile-actions">
+          <button type="button" class="tk-btn tk-btn-soft" data-tk-profile-close>取消</button>
+          <button type="submit" class="tk-btn tk-btn-primary" data-tk-profile-save><span data-tk-profile-save-label>保存</span></button>
+        </div>
+      </form>
+    </div>`;
+  document.body.appendChild(modal);
+  state.elements.profileModal = modal;
+
+  modal.addEventListener("click", (event) => {
+    if (event.target.closest("[data-tk-profile-close]")) {
+      closeProfileModal();
+      return;
+    }
+    if (event.target.closest('[data-tk-action="profile-clear-avatar"]')) {
+      state.profileImage = "";
+      modal.querySelector("#tk-profile-url").value = "";
+      modal.querySelector("#tk-profile-file").value = "";
+      hideProfileError();
+      updateProfilePreview();
+    }
+  });
+  modal.querySelector("[data-tk-profile-form]").addEventListener("submit", onProfileSubmit);
+  modal.querySelector("#tk-profile-name").addEventListener("input", () => {
+    hideProfileError();
+    updateProfilePreview();
+  });
+  modal.querySelector("#tk-profile-url").addEventListener("input", (event) => {
+    const value = event.target.value.trim();
+    if (value) state.profileImage = value;
+    else if (!String(state.profileImage || "").startsWith("data:image/")) state.profileImage = "";
+    hideProfileError();
+    updateProfilePreview();
+  });
+  modal.querySelector("#tk-profile-file").addEventListener("change", (event) => {
+    void handleProfileFile(event.target.files?.[0]);
+  });
+  return modal;
+}
+
+function updateProfilePreview() {
+  const modal = state.elements.profileModal;
+  if (!modal || !state.user) return;
+  const nameInput = modal.querySelector("#tk-profile-name");
+  const name = nameInput?.value.trim() || state.user.name;
+  modal.querySelector("[data-tk-profile-preview]").innerHTML = avatarHtml(
+    { ...state.user, name, image: state.profileImage || null },
+    "tk-avatar-xl",
+  );
+}
+
+function showProfileError(message) {
+  const box = state.elements.profileModal?.querySelector("[data-tk-profile-error]");
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = false;
+}
+
+function hideProfileError() {
+  const box = state.elements.profileModal?.querySelector("[data-tk-profile-error]");
+  if (!box) return;
+  box.hidden = true;
+  box.textContent = "";
+}
+
+function setProfileSaving(busy) {
+  const modal = state.elements.profileModal;
+  if (!modal) return;
+  const button = modal.querySelector("[data-tk-profile-save]");
+  const label = modal.querySelector("[data-tk-profile-save-label]");
+  if (button) button.disabled = busy;
+  if (label) label.textContent = busy ? "保存中…" : "保存";
+  modal.querySelectorAll("input").forEach((input) => {
+    input.disabled = busy;
+  });
+}
+
+function openProfileModal() {
+  if (!state.config) {
+    showToast("账号服务还在加载，稍等一下");
+    return;
+  }
+  if (!state.user) {
+    openAuthModal("login");
+    return;
+  }
+  const modal = ensureProfileModal();
+  state.profileOpen = true;
+  state.profileSaving = false;
+  state.profileImage = state.user.image || "";
+  clearTimeout(modal._hideTimer);
+  modal.hidden = false;
+  document.body.classList.add("tk-no-scroll");
+  modal.querySelector("#tk-profile-name").value = state.user.name || "";
+  modal.querySelector("#tk-profile-url").value =
+    state.user.image && !String(state.user.image).startsWith("data:") ? state.user.image : "";
+  modal.querySelector("#tk-profile-file").value = "";
+  hideProfileError();
+  setProfileSaving(false);
+  updateProfilePreview();
+  requestAnimationFrame(() => {
+    modal.classList.add("is-open");
+    setTimeout(() => {
+      if (state.profileOpen) modal.querySelector("#tk-profile-name")?.focus();
+    }, 180);
+  });
+}
+
+function closeProfileModal() {
+  const modal = state.elements.profileModal;
+  if (!modal || !state.profileOpen) return;
+  state.profileOpen = false;
+  modal.classList.remove("is-open");
+  document.body.classList.remove("tk-no-scroll");
+  clearTimeout(modal._hideTimer);
+  modal._hideTimer = setTimeout(() => {
+    if (!state.profileOpen) modal.hidden = true;
+  }, 240);
+}
+
+async function decodeProfileImage(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      return await createImageBitmap(file);
+    } catch {
+      // fall through to <img>
+    }
+  }
+  return await new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("无法读取这张图片"));
+    };
+    img.src = url;
+  });
+}
+
+async function handleProfileFile(file) {
+  const modal = state.elements.profileModal;
+  if (!modal || !file) return;
+  hideProfileError();
+  try {
+    if (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type)) throw new Error("只支持 PNG / JPG / WebP / GIF 图片");
+    if (file.size > 8 * 1024 * 1024) throw new Error("图片不能超过 8MB");
+    const source = await decodeProfileImage(file);
+    const size = 160;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    const side = Math.min(source.width, source.height);
+    ctx.drawImage(source, (source.width - side) / 2, (source.height - side) / 2, side, side, 0, 0, size, size);
+    source.close?.();
+    let dataUrl = canvas.toDataURL("image/webp", 0.86);
+    if (!dataUrl.startsWith("data:image/")) dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+    if (dataUrl.length > 310000) throw new Error("处理后的头像仍然太大，请换一张更小的图片");
+    state.profileImage = dataUrl;
+    modal.querySelector("#tk-profile-url").value = "";
+    updateProfilePreview();
+  } catch (error) {
+    modal.querySelector("#tk-profile-file").value = "";
+    showProfileError(error?.message || "头像处理失败，请换一张图片");
+  }
+}
+
+async function onProfileSubmit(event) {
+  event.preventDefault();
+  if (state.profileSaving) return;
+  const modal = state.elements.profileModal;
+  if (!modal) return;
+  const name = modal.querySelector("#tk-profile-name").value.trim();
+  const nameLength = Array.from(name).length;
+  hideProfileError();
+  if (nameLength < 1 || nameLength > 24) {
+    showProfileError("昵称请控制在 1~24 个字");
+    modal.querySelector("#tk-profile-name").focus();
+    return;
+  }
+  state.profileSaving = true;
+  setProfileSaving(true);
+  try {
+    const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/profile"), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, image: state.profileImage || null }),
+    });
+    if (response.status === 401) {
+      state.user = null;
+      state.profileSaving = false;
+      closeProfileModal();
+      renderNav();
+      renderEditor();
+      openAuthModal("login");
+      showToast("登录已失效，请重新登录");
+      return;
+    }
+    if (!response.ok || !data?.ok) throw new Error(data?.message || "保存失败，请稍后再试");
+    state.user = { ...state.user, ...data.user };
+    renderNav();
+    renderEditor();
+    closeProfileModal();
+    showToast("头像和昵称已更新");
+    await loadComments();
+  } catch (error) {
+    showProfileError(error?.message || "保存失败，请稍后再试");
+  } finally {
+    if (state.profileSaving) {
+      state.profileSaving = false;
+      setProfileSaving(false);
+    }
+  }
 }
 
 /* ---------- 评论区 ---------- */
@@ -1443,6 +1697,7 @@ function onNavClick(event) {
   const button = event.target.closest("[data-tk-action]");
   if (!button) return;
   if (button.dataset.tkAction === "open-login") openAuthModal("login");
+  else if (button.dataset.tkAction === "open-profile") openProfileModal();
   else if (button.dataset.tkAction === "logout") handleLogout();
 }
 
@@ -1481,6 +1736,7 @@ function onCommentsKeydown(event) {
 
 function onDocumentKeydown(event) {
   if (!state.modalOpen) {
+    if (event.key === "Escape" && state.profileOpen) closeProfileModal();
     if (event.key === "Escape" && state.emojiPanelOpen) closeEmojiPanel();
     return;
   }
@@ -1559,9 +1815,12 @@ export async function initTinkAuth(options = {}) {
     state.commentCaptcha = null;
   }
   if (state.modalOpen) closeAuthModal();
+  if (state.profileOpen) closeProfileModal();
   state.submitting = false;
   state.captchaPending = false;
   state.emojiPanelOpen = false;
+  state.profileImage = "";
+  state.profileSaving = false;
   state.draft = "";
   state.replyTo = null;
   state.pendingReplyId = null;

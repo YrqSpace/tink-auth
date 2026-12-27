@@ -72,6 +72,7 @@ const { default: authHandler } = await import("./api/auth/[...all].js");
 const { default: configHandler } = await import("./api/config.js");
 const { default: commentsHandler } = await import("./api/comments/index.js");
 const { default: commentItemHandler } = await import("./api/comments/[id].js");
+const { default: profileHandler } = await import("./api/profile.js");
 const { default: adminMeHandler } = await import("./api/admin/me.js");
 const { default: adminCommentsHandler } = await import("./api/admin/comments/index.js");
 const { default: adminCommentItemHandler } = await import("./api/admin/comments/[id].js");
@@ -178,6 +179,10 @@ const server = createServer(async (req, res) => {
     }
     if (pathname === "/api/config") {
       await configHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/profile") {
+      await profileHandler(req, res);
       return;
     }
     if (pathname === "/api/comments" || pathname === "/api/comments/") {

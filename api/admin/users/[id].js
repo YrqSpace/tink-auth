@@ -1,5 +1,6 @@
 import { isAdminUser, requireAdmin } from "../../../lib/admin.js";
 import { pool } from "../../../lib/db.js";
+import { normalizeAvatarImage, normalizeDisplayName } from "../../../lib/profile.js";
 import {
   ApiError,
   applyCors,
@@ -37,38 +38,53 @@ export default async function handler(req, res) {
     }
 
     const id = userId(req);
-    req.body = await readJsonBody(req);
-    const banned = req.body?.banned;
-    if (typeof banned !== "boolean") {
+    req.body = await readJsonBody(req, { limit: 512 * 1024 });
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const hasBan = Object.prototype.hasOwnProperty.call(body, "banned");
+    const hasName = Object.prototype.hasOwnProperty.call(body, "name");
+    const hasImage = Object.prototype.hasOwnProperty.call(body, "image");
+    if (!hasBan && !hasName && !hasImage) throw new ApiError(400, "NO_CHANGES", "没有需要修改的内容");
+    if (hasBan && typeof body.banned !== "boolean") {
       throw new ApiError(400, "INVALID_BAN_STATE", "缺少 banned 参数");
     }
-    const reason = banned ? String(req.body?.banReason || "").trim().slice(0, 200) || null : null;
 
-    const found = await pool.query('SELECT id, name, email, role, banned FROM "user" WHERE id = $1', [id]);
+    const found = await pool.query(
+      'SELECT id, name, email, image, role, banned, ban_reason FROM "user" WHERE id = $1',
+      [id],
+    );
     if (found.rows.length === 0) throw new ApiError(404, "USER_NOT_FOUND", "用户不存在");
     const target = found.rows[0];
 
-    if (banned) {
+    const nextBanned = hasBan ? body.banned : Boolean(target.banned);
+    const nextReason = hasBan ? (nextBanned ? String(body.banReason || "").trim().slice(0, 200) || null : null) : target.ban_reason;
+    const nextName = hasName ? normalizeDisplayName(body.name) : target.name;
+    const nextImage = hasImage ? normalizeAvatarImage(body.image) : target.image;
+
+    if (hasBan && nextBanned) {
       if (target.id === context.user.id) throw new ApiError(400, "CANNOT_BAN_SELF", "不能封禁当前登录的管理员账号");
       if (isAdminUser(target)) throw new ApiError(400, "CANNOT_BAN_ADMIN", "不能封禁管理员账号");
     }
 
     const updated = await pool.query(
-      'UPDATE "user" SET banned = $2, ban_reason = $3 WHERE id = $1 RETURNING id, banned, ban_reason',
-      [id, banned, reason],
+      'UPDATE "user" SET name = $2, image = $3, banned = $4, ban_reason = $5 WHERE id = $1 RETURNING id, name, email, image, role, banned, ban_reason',
+      [id, nextName, nextImage, nextBanned, nextReason],
     );
-    if (banned) {
+    if (hasBan && nextBanned) {
       // 立刻踢掉这个用户的全部登录会话
       await pool.query('DELETE FROM "session" WHERE "userId" = $1', [id]);
     }
 
+    const row = updated.rows[0];
     sendJson(res, 200, {
       ok: true,
       user: {
-        id: updated.rows[0].id,
-        name: target.name,
-        banned: Boolean(updated.rows[0].banned),
-        banReason: updated.rows[0].ban_reason || null,
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        image: row.image || null,
+        role: isAdminUser(row) ? "admin" : "user",
+        banned: Boolean(row.banned),
+        banReason: row.ban_reason || null,
       },
     });
   } catch (error) {

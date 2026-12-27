@@ -91,6 +91,7 @@ UPDATE "user" SET role = 'admin' WHERE lower(email) = lower('你的邮箱');
 
 - **评论管理**：分页、按内容 / 作者 / 邮箱 / 页面搜索；查看原始 Markdown 内容与页面链接；在线编辑评论内容（支持 Markdown 和 `[[emoji:...]]` 原版表情标记）；删除任意评论（主楼会级联删除回复）。
 - **用户管理**：查看注册用户与 Waline legacy 用户、角色、评论数、加入时间；封禁普通用户（可填原因）会立刻删除其全部 `session` 并禁止再次登录；可随时解除封禁。管理员账号和自己不能被封禁。
+- **头像 / 昵称设置**：后台可编辑任意用户的头像和昵称；登录用户也可以在博客顶栏点「设置」修改自己的头像和昵称。头像支持上传本地图片（浏览器裁成 160×160 并压缩为 WebP）、https 图片地址或站内路径，也可以一键移除。`PATCH /api/profile` 为自助接口，`PATCH /api/admin/users/:id` 带 `name` / `image` 字段为管理员接口。
 - **权限**：所有 `/api/admin/*` 接口都要求会话对应的 `"user".role = 'admin'`（或 `ADMIN_EMAILS` 白名单）；普通用户/未登录分别返回 403/401；写接口同时校验 Origin 白名单。
 - 封禁用户的历史评论会保留，由管理员决定是否删除。
 
@@ -268,6 +269,7 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/config` | 公开配置：`turnstileSiteKey`、`turnstileMock`、`authBase` |
+| GET / PATCH | `/api/profile` | 获取 / 修改当前登录用户的昵称和头像（`name`、`image`） |
 | POST | `/api/auth/sign-up/email` | 注册，body `{name,email,password}`，header `x-captcha-response`，成功自动登录 |
 | POST | `/api/auth/sign-in/email` | 登录，body `{email,password}`，header `x-captcha-response` |
 | POST | `/api/auth/sign-out` | 退出登录 |
