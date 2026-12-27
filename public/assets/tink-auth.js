@@ -89,24 +89,168 @@ function avatarHtml(user, extraClass = "") {
   return `<span class="${cls}" style="--tk-avatar-hue:${hue}" aria-hidden="true">${escapeHtml(initial.toUpperCase())}</span>`;
 }
 
-function formatContent(content) {
-  const escaped = escapeHtml(content);
-  // 白名单表情标记：[[emoji:bmoji/bmoji_smile_cry]] / [[emoji:bilibili/bb_cute]]
-  const withEmoji = escaped.replace(/\[\[emoji:(bmoji|bilibili)\/([a-z0-9_]+)\]\]/gi, (_match, pack, name) => {
-    const safePack = pack.toLowerCase();
-    const safeName = name.toLowerCase();
-    return `<img class="tk-emoji tk-emoji-${safePack}" src="${escapeHtml(state.emojiBase)}/${safePack}/${safeName}.png" alt="" loading="lazy" draggable="false">`;
-  });
-  return withEmoji.replace(/(https?:\/\/[^\s<]+)/g, (raw) => {
-    let url = raw;
-    let trail = "";
-    while (/[.,;:!?)\]}）】》，。；！？、]$/.test(url)) {
-      trail = url.slice(-1) + trail;
-      url = url.slice(0, -1);
+const MD_TOKEN_RE = /\u0000PH(\d+)\u0000/g;
+
+function applyEmphasis(text) {
+  return text
+    .replace(/\*\*\*([^*\n]+)\*\*\*/g, "<strong><em>$1</em></strong>")
+    .replace(/___([^_\n]+)___/g, "<strong><em>$1</em></strong>")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(?<![\w])__([^_\n]+)__(?![\w])/g, "<strong>$1</strong>")
+    .replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>")
+    .replace(/(?<![\w])_([^_\n]+)_(?![\w])/g, "<em>$1</em>");
+}
+
+// 轻量 Markdown 渲染：只生成白名单标签，所有原始 HTML 先转义，链接只允许 http(s)。
+export function formatContent(content) {
+  let raw = String(content ?? "").replace(/\r\n?/g, "\n");
+  if (!raw.trim()) return "";
+  const placeholders = [];
+  const hold = (html) => `\u0000PH${placeholders.push(html) - 1}\u0000`;
+  const emojiBase = escapeHtml(state.emojiBase);
+  const restore = (html) => {
+    let output = html;
+    for (let pass = 0; pass < 4 && output.includes("\u0000PH"); pass++) {
+      output = output.replace(MD_TOKEN_RE, (_match, index) => placeholders[Number(index)] ?? "");
     }
-    if (!/^https?:\/\/[^/]+\.[^/]+/i.test(url)) return raw;
-    return `<a href="${url}" target="_blank" rel="nofollow ugc noopener noreferrer">${url}</a>${trail}`;
+    return output;
+  };
+  const linkHtml = (url, labelHtml) =>
+    `<a href="${escapeHtml(url)}" target="_blank" rel="nofollow ugc noopener noreferrer">${labelHtml}</a>`;
+
+  const renderInline = (line) => {
+    let text = String(line ?? "");
+    // Markdown 链接：[文字](https://...)
+    text = text.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_match, label, url) =>
+      hold(linkHtml(url, applyEmphasis(escapeHtml(label)))),
+    );
+    // 行内代码：`code`（先保护，里面的内容不再解析 Markdown / 表情）
+    text = text.replace(/`([^`\n]+)`/g, (_match, code) =>
+      hold(`<code class="tk-inline-code">${escapeHtml(code)}</code>`),
+    );
+    // 白名单表情标记：[[emoji:bmoji/bmoji_smile_cry]] / [[emoji:bilibili/bb_cute]]
+    text = text.replace(/\[\[emoji:(bmoji|bilibili)\/([a-z0-9_]+)\]\]/gi, (_match, pack, name) => {
+      const safePack = pack.toLowerCase();
+      const safeName = name.toLowerCase();
+      return hold(
+        `<img class="tk-emoji tk-emoji-${safePack}" src="${emojiBase}/${safePack}/${safeName}.png" alt="" loading="lazy" draggable="false">`,
+      );
+    });
+    text = escapeHtml(text);
+    // 自动识别裸链接
+    text = text.replace(/(https?:\/\/[^\s<]+)/g, (match) => {
+      let url = match;
+      let trail = "";
+      while (/[.,;:!?)\]}）】》，。；！？、]$/.test(url)) {
+        trail = url.slice(-1) + trail;
+        url = url.slice(0, -1);
+      }
+      if (!/^https?:\/\/[^/]+\.[^/]+/i.test(url)) return match;
+      return hold(linkHtml(url, url)) + trail;
+    });
+    return restore(applyEmphasis(text).replace(/\n/g, "<br>"));
+  };
+
+  // 围栏代码块 ```lang ... ```
+  raw = raw.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (_match, info, code) => {
+    const lang = String(info).trim().split(/\s+/)[0].replace(/[^a-z0-9_+#-]/gi, "").toLowerCase();
+    const cleanCode = String(code).replace(/^\n+|\n+$/g, "");
+    const label = lang ? `<span class="tk-code-lang">${escapeHtml(lang)}</span>` : "";
+    return `\n${hold(`<pre class="tk-code-block">${label}<code>${escapeHtml(cleanCode)}</code></pre>`)}\n`;
   });
+
+  const isBlockStart = (line) => {
+    const trimmed = line.trim();
+    return (
+      !trimmed ||
+      /^\u0000PH\d+\u0000$/.test(trimmed) ||
+      /^```/.test(trimmed) ||
+      /^>\s?/.test(line.trimStart()) ||
+      /^#{1,6}\s+/.test(trimmed) ||
+      /^([-*_])(?:\s*\1){2,}\s*$/.test(trimmed) ||
+      /^\s*[-*+]\s+/.test(line) ||
+      /^\s*\d+[.)]\s+/.test(line)
+    );
+  };
+
+  const lines = raw.split("\n");
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+    if (/^\u0000PH\d+\u0000$/.test(trimmed)) {
+      blocks.push(trimmed);
+      i++;
+      continue;
+    }
+    // 没闭合的围栏代码块也按代码显示到结尾
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.slice(3).trim().split(/\s+/)[0].replace(/[^a-z0-9_+#-]/gi, "").toLowerCase();
+      const code = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        code.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      const label = lang ? `<span class="tk-code-lang">${escapeHtml(lang)}</span>` : "";
+      blocks.push(`<pre class="tk-code-block">${label}<code>${escapeHtml(code.join("\n"))}</code></pre>`);
+      continue;
+    }
+    if (/^>\s?/.test(line.trimStart())) {
+      const parts = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trimStart())) {
+        parts.push(renderInline(lines[i].trimStart().replace(/^>\s?/, "")));
+        i++;
+      }
+      blocks.push(`<blockquote class="tk-md-quote">${parts.join("<br>")}</blockquote>`);
+      continue;
+    }
+    const heading = trimmed.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      blocks.push(
+        `<div class="tk-md-heading tk-md-h${heading[1].length}">${renderInline(heading[2])}</div>`,
+      );
+      i++;
+      continue;
+    }
+    if (/^([-*_])(?:\s*\1){2,}\s*$/.test(trimmed)) {
+      blocks.push('<hr class="tk-md-hr">');
+      i++;
+      continue;
+    }
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`);
+        i++;
+      }
+      blocks.push(`<ul class="tk-md-list">${items.join("")}</ul>`);
+      continue;
+    }
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`);
+        i++;
+      }
+      blocks.push(`<ol class="tk-md-list tk-md-list-ordered">${items.join("")}</ol>`);
+      continue;
+    }
+    const paragraph = [];
+    while (i < lines.length && !isBlockStart(lines[i])) {
+      paragraph.push(renderInline(lines[i]));
+      i++;
+    }
+    blocks.push(`<p>${paragraph.join("<br>")}</p>`);
+  }
+  return restore(blocks.join("\n"));
 }
 
 function relativeTime(iso) {
@@ -789,10 +933,10 @@ function renderEditor() {
     ${reply ? `<div class="tk-reply-banner"><span>回复 <strong>@${escapeHtml(reply.author.name)}</strong></span><button type="button" data-tk-action="cancel-reply">取消回复</button></div>` : ""}
     <div class="tk-editor-main">
       ${avatarHtml(state.user)}
-      <textarea class="tk-textarea" data-tk-draft maxlength="2000" placeholder="说点什么吧…（Ctrl + Enter 快速发表）" aria-label="评论内容"></textarea>
+      <textarea class="tk-textarea" data-tk-draft maxlength="2000" placeholder="说点什么吧… 支持 Markdown，Ctrl + Enter 发表" aria-label="评论内容"></textarea>
     </div>
     <div class="tk-editor-foot">
-      <span class="tk-as-user">以 <strong>${escapeHtml(state.user.name)}</strong> 的身份评论</span>
+      <span class="tk-as-user">以 <strong>${escapeHtml(state.user.name)}</strong> 的身份评论 <span class="tk-md-tip">· 支持 Markdown</span></span>
       <div class="tk-editor-right">
         <button type="button" class="tk-emoji-btn" data-tk-action="toggle-emoji" aria-expanded="false" title="插入表情"><span aria-hidden="true">😀</span><span>表情</span></button>
         <span class="tk-counter" data-tk-counter>0 / 2000</span>

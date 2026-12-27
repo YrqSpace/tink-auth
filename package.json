@@ -12,7 +12,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "gen:schema": "node scripts/gen-schema.mjs",
     "import:waline": "node scripts/import-waline.mjs",
-    "test": "node test/risk.test.mjs",
+    "test": "node --test test/risk.test.mjs test/markdown.test.mjs",
     "test:api": "node scripts/api-check.mjs",
     "test:ui": "node scripts/ui-check.mjs",
     "test:cors": "node scripts/cross-origin-check.mjs"

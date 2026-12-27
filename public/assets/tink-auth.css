@@ -453,6 +453,12 @@ body.tk-no-scroll {
   font-weight: 600;
 }
 
+.tk-md-tip {
+  color: var(--tk-muted);
+  opacity: 0.82;
+  white-space: nowrap;
+}
+
 .tk-editor-right {
   display: inline-flex;
   align-items: center;
@@ -615,7 +621,7 @@ body.tk-no-scroll {
   font-size: 0.94rem;
   line-height: 1.76;
   color: var(--tk-text-soft);
-  white-space: pre-wrap;
+  white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -630,10 +636,152 @@ body.tk-no-scroll {
   border-bottom-color: var(--tk-primary);
 }
 
+.tk-comment-text > :first-child {
+  margin-top: 0;
+}
+
+.tk-comment-text > :last-child {
+  margin-bottom: 0;
+}
+
+.tk-comment-text p {
+  margin: 0 0 0.55em;
+}
+
+.tk-comment-text strong {
+  color: var(--tk-text);
+  font-weight: 700;
+}
+
+.tk-comment-text em {
+  font-style: italic;
+}
+
+.tk-comment-text del {
+  opacity: 0.72;
+  text-decoration: line-through;
+}
+
+.tk-inline-code {
+  padding: 2px 6px;
+  border: 1px solid var(--tk-border);
+  border-radius: 6px;
+  background: var(--tk-surface-2);
+  color: var(--tk-primary);
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 0.86em;
+  white-space: pre-wrap;
+}
+
+.tk-code-block {
+  margin: 10px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--tk-border);
+  border-radius: 12px;
+  background: var(--tk-surface-2);
+  color: var(--tk-text);
+  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.tk-code-block code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: inherit;
+}
+
+.tk-code-lang {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--tk-muted);
+  font-family: var(--tk-font);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.tk-md-quote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--tk-primary);
+  border-radius: 0 8px 8px 0;
+  background: var(--tk-primary-soft);
+  color: var(--tk-text-soft);
+}
+
+.tk-md-list {
+  margin: 8px 0;
+  padding-left: 1.45em;
+}
+
+.tk-comment-text ul.tk-md-list {
+  list-style: disc outside;
+}
+
+.tk-comment-text ol.tk-md-list-ordered {
+  list-style: decimal outside;
+}
+
+.tk-comment-text ul.tk-md-list > li {
+  display: list-item;
+  list-style: disc outside;
+}
+
+.tk-comment-text ol.tk-md-list-ordered > li {
+  display: list-item;
+  list-style: decimal outside;
+}
+
+.tk-md-list li {
+  margin: 2px 0;
+}
+
+.tk-md-list li::marker {
+  color: var(--tk-primary);
+}
+
+.tk-md-heading {
+  margin: 10px 0 6px;
+  color: var(--tk-text);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tk-md-h1,
+.tk-md-h2 {
+  font-size: 1.08em;
+}
+
+.tk-md-h3,
+.tk-md-h4 {
+  font-size: 1.03em;
+}
+
+.tk-md-h5,
+.tk-md-h6 {
+  font-size: 1em;
+}
+
+.tk-md-hr {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px dashed var(--tk-border);
+}
+
 .tk-comment-text .tk-emoji {
   display: inline-block;
-  width: 1.5em;
-  height: 1.5em;
+  width: 1.2em;
+  height: 1.2em;
   max-width: none;
   margin: 0 2px;
   padding: 0;
@@ -642,13 +790,13 @@ body.tk-no-scroll {
   background: none;
   box-shadow: none;
   object-fit: contain;
-  vertical-align: -0.36em;
+  vertical-align: -0.28em;
 }
 
 .tk-comment-text .tk-emoji-bilibili {
-  width: 1.5em;
-  height: 1.5em;
-  vertical-align: -0.36em;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.22em;
 }
 
 .tk-comment-actions {
