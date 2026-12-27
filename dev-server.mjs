@@ -72,6 +72,11 @@ const { default: authHandler } = await import("./api/auth/[...all].js");
 const { default: configHandler } = await import("./api/config.js");
 const { default: commentsHandler } = await import("./api/comments/index.js");
 const { default: commentItemHandler } = await import("./api/comments/[id].js");
+const { default: adminMeHandler } = await import("./api/admin/me.js");
+const { default: adminCommentsHandler } = await import("./api/admin/comments/index.js");
+const { default: adminCommentItemHandler } = await import("./api/admin/comments/[id].js");
+const { default: adminUsersHandler } = await import("./api/admin/users/index.js");
+const { default: adminUserItemHandler } = await import("./api/admin/users/[id].js");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -183,6 +188,30 @@ const server = createServer(async (req, res) => {
     if (itemMatch) {
       req.query = { ...req.query, id: decodeURIComponent(itemMatch[1]) };
       await commentItemHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/admin/me") {
+      await adminMeHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/admin/comments" || pathname === "/api/admin/comments/") {
+      await adminCommentsHandler(req, res);
+      return;
+    }
+    const adminCommentMatch = pathname.match(/^\/api\/admin\/comments\/([^/]+)\/?$/);
+    if (adminCommentMatch) {
+      req.query = { ...req.query, id: decodeURIComponent(adminCommentMatch[1]) };
+      await adminCommentItemHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/admin/users" || pathname === "/api/admin/users/") {
+      await adminUsersHandler(req, res);
+      return;
+    }
+    const adminUserMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/?$/);
+    if (adminUserMatch) {
+      req.query = { ...req.query, id: decodeURIComponent(adminUserMatch[1]) };
+      await adminUserItemHandler(req, res);
       return;
     }
     if (pathname.startsWith("/api/")) {

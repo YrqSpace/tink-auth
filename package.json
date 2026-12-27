@@ -14,6 +14,7 @@
     "import:waline": "node scripts/import-waline.mjs",
     "test": "node --test test/risk.test.mjs test/markdown.test.mjs",
     "test:api": "node scripts/api-check.mjs",
+    "test:admin": "node scripts/admin-check.mjs",
     "test:ui": "node scripts/ui-check.mjs",
     "test:cors": "node scripts/cross-origin-check.mjs"
   },

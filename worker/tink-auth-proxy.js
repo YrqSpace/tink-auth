@@ -1,6 +1,6 @@
 // Cloudflare Worker：tink-auth-proxy
 // 把 https://api.tink.kz.ci/* 反向代理到 Vercel 生产别名。
-// 仅放行 /api/* 和根路径状态页，其余路径返回 404。
+// 仅放行 /api/*、/admin 管理后台和根路径状态页，其余路径返回 404。
 
 const UPSTREAM = "https://tink-auth-kappa.vercel.app";
 const ORIGIN = "https://api.tink.kz.ci";
@@ -10,8 +10,9 @@ export default {
     const url = new URL(request.url);
     const isApi = url.pathname.startsWith("/api/");
     const isStatusPage = url.pathname === "/" || url.pathname === "/index.html";
+    const isAdminPage = url.pathname === "/admin" || url.pathname === "/admin/index.html" || url.pathname.startsWith("/admin/");
 
-    if (!isApi && !isStatusPage) {
+    if (!isApi && !isStatusPage && !isAdminPage) {
       return new Response(
         JSON.stringify({ ok: false, code: "NOT_FOUND", message: "API only" }),
         {

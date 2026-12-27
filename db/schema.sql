@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS "user" (
   "email" text NOT NULL UNIQUE,
   "emailVerified" boolean NOT NULL DEFAULT false,
   "image" text,
+  "role" text NOT NULL DEFAULT 'user',
+  "banned" boolean NOT NULL DEFAULT false,
+  "ban_reason" text,
   "createdAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

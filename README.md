@@ -65,6 +65,34 @@ npm run test:cors # 浏览器实测 http://localhost:1313 → http://localhost:3
 `test:api` 会把测试账号的评论时间改旧到 20 分钟前，用来单独验证“老账号默认免验证”和各条风控规则；只操作本地 PGlite。
 `test:ui` 用 `playwright-core` 驱动本机已安装的 Brave / Chrome，测试数据、截图都在 `.preview/`，可随时删除。
 `test:cors` 会在 1313 端口临时起一个把 `apiBase` 指向 `http://localhost:3000` 的演示页，模拟博客在 `tink.kz.ci`、账号接口在 `api.tink.kz.ci` 的跨子域场景；跑之前确保 1313 没被占用。
+`npm run test:admin` 会自检管理后台接口（权限、评论编辑/删除、用户封禁/解封），需要本地 `npm run dev` 正在运行。
+
+---
+
+## 管理后台 `/admin/`
+
+管理后台和博客共用同一个统一账号：先用普通方式在博客注册 / 登录，然后把该账号提升为管理员。
+
+已有数据库先执行一次 [`db/admin-migration.sql`](db/admin-migration.sql)（给 `"user"` 加 `role`、`banned`、`ban_reason`）；新库直接执行最新的 [`db/schema.sql`](db/schema.sql) 即可。提升管理员：
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE lower(email) = lower('你的邮箱');
+```
+
+也可以在 Vercel 环境变量里配置 `ADMIN_EMAILS=邮箱1,邮箱2` 作为不需要改数据库的管理员白名单。
+
+后台地址：
+
+- 博客域名：`https://tink.kz.ci/admin/`
+- API 域名（Worker 新版放行 `/admin` 后）：`https://api.tink.kz.ci/admin/`
+- 本地预览：`http://localhost:1313/admin/`（先在本地点博客右上角登录，用本地 PGlite 里 `role='admin'` 的账号）
+
+功能：
+
+- **评论管理**：分页、按内容 / 作者 / 邮箱 / 页面搜索；查看原始 Markdown 内容与页面链接；在线编辑评论内容（支持 Markdown 和 `[[emoji:...]]` 原版表情标记）；删除任意评论（主楼会级联删除回复）。
+- **用户管理**：查看注册用户与 Waline legacy 用户、角色、评论数、加入时间；封禁普通用户（可填原因）会立刻删除其全部 `session` 并禁止再次登录；可随时解除封禁。管理员账号和自己不能被封禁。
+- **权限**：所有 `/api/admin/*` 接口都要求会话对应的 `"user".role = 'admin'`（或 `ADMIN_EMAILS` 白名单）；普通用户/未登录分别返回 403/401；写接口同时校验 Origin 白名单。
+- 封禁用户的历史评论会保留，由管理员决定是否删除。
 
 ---
 
@@ -289,6 +317,7 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 tink-auth/
 ├── api/
 │   ├── auth/[...all].js      # Better Auth 全部接口（toNodeHandler）
+│   ├── admin/                # 管理后台接口（me / stats、评论、用户）
 │   ├── comments/index.js     # GET 列表 / POST 发表
 │   ├── comments/[id].js      # DELETE 删除
 │   └── config.js             # 公开配置
@@ -305,6 +334,7 @@ tink-auth/
 │   └── better-auth.generated.sql
 ├── public/
 │   ├── index.html            # 线上状态页：TinkerLog'Auth服务上班ing
+│   ├── admin/index.html      # 管理后台单页（内联 CSS + JS，无外部依赖）
 │   ├── assets/               # tink-auth.css / tink-auth.js / tink-auth-init.js
 │   └── emoji/waline/         # bmoji + bilibili 表情原图和 info.json
 ├── dev/
@@ -317,6 +347,7 @@ tink-auth/
 │   ├── migrate.mjs           # npm run db:migrate
 │   ├── gen-schema.mjs        # npm run gen:schema
 │   ├── import-waline.mjs     # npm run import:waline
+│   ├── admin-check.mjs       # npm run test:admin
 │   ├── api-check.mjs         # npm run test:api
 │   ├── ui-check.mjs          # npm run test:ui
 │   └── cross-origin-check.mjs # npm run test:cors
