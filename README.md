@@ -223,7 +223,7 @@ Cloudflare 控制台 → Turnstile → Add a site：
 - 维护登录 / 注册弹窗、评论列表、回复、删除、风控触发后的二次 Turnstile。
 - 处理 `pjax:complete`，Swup 跳转或后退后重新挂载登录区和评论区。
 
-新版 Solitude 主题已经按这个方式接好：`themes/solitude/layouts/_partials/header.html` 放了 `[data-tink-auth-user]`，`comments.html` 增加了 `tink` 评论组件分支，`hugo.yaml` 里 `params.solitude.comment.use: tink`，`assets/css/custom.css` 末尾有少量适配样式。
+新版 Solitude 主题已经按这个方式接好：`themes/solitude/layouts/_partials/header.html` 放了 `[data-tink-auth-user]`，`comments.html` 增加了 `tink` 评论组件分支，`hugo.yaml` 里 `params.solitude.comment.use: tink` 并设置 `commentBarrage: false`（关闭主题自带的弹幕按钮，TinkAuth 不使用那个弹幕），`assets/css/custom.css` 末尾有少量适配样式。
 
 样式变量如果要和 Solitude 主题对齐，覆盖 `--tk-primary`、`--tk-surface`、`--tk-text`、`--tk-border` 等即可，详见 CSS 顶部。`dev/demo.css` 只是本地仿博客布局，**接入时不需要**。
 
