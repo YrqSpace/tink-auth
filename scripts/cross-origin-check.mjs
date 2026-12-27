@@ -10,6 +10,7 @@ import { chromium } from "playwright-core";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = join(root, "public");
+const devDir = join(root, "dev");
 const outDir = join(root, ".preview");
 await mkdir(join(outDir, "tmp"), { recursive: true });
 
@@ -34,7 +35,7 @@ const MIME = {
   ".svg": "image/svg+xml",
 };
 
-const html = (await readFile(join(publicDir, "index.html"), "utf8")).replace(
+const html = (await readFile(join(devDir, "demo.html"), "utf8")).replace(
   'apiBase: "",',
   'apiBase: "http://localhost:3000",',
 );
@@ -51,8 +52,12 @@ const server = createServer(async (req, res) => {
       res.end(html);
       return;
     }
-    const filePath = resolve(publicDir, "." + normalize(decodeURIComponent(url.pathname)));
-    if (!filePath.startsWith(publicDir + sep)) throw new Error("forbidden");
+    const relative = decodeURIComponent(url.pathname);
+    const isDevAsset = relative.startsWith("/dev/");
+    const baseDir = isDevAsset ? devDir : publicDir;
+    const assetPath = isDevAsset ? relative.slice(4) : relative;
+    const filePath = resolve(baseDir, "." + normalize(assetPath));
+    if (!filePath.startsWith(baseDir + sep)) throw new Error("forbidden");
     const body = await readFile(filePath);
     res.writeHead(200, {
       "Content-Type": MIME[extname(filePath).toLowerCase()] || "application/octet-stream",
@@ -125,7 +130,7 @@ try {
   await page.screenshot({ path: join(outDir, "08-cross-origin.png"), fullPage: true });
 
   // 同一个浏览器打开 API 源上的页面，登录态应该还在（同一主机的 Cookie 不区分端口）
-  await page.goto("http://localhost:3000/", { waitUntil: "networkidle" });
+  await page.goto("http://localhost:3000/__demo", { waitUntil: "networkidle" });
   await page.waitForSelector("[data-tink-auth-user] .tk-user-name");
   const name = (await page.textContent("[data-tink-auth-user] .tk-user-name")).trim();
   if (name !== nickname) throw new Error("跨端口没有恢复登录态");

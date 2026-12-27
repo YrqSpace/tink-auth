@@ -23,7 +23,7 @@ if (!executablePath) {
   process.exit(1);
 }
 
-const base = process.env.PREVIEW_URL || "http://localhost:3000/";
+const base = process.env.PREVIEW_URL || "http://localhost:3000/__demo";
 const errors = [];
 const context = await chromium.launchPersistentContext(join(outDir, "brave-profile"), {
   executablePath,

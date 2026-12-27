@@ -13,6 +13,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const port = Number(process.env.PORT || 3000);
 const publicDir = join(root, "public");
+const devDir = join(root, "dev");
 const dataDir = join(root, ".data", "pglite");
 
 // 必须在 import lib/auth.js 和各个 API handler 之前把环境变量定好
@@ -117,7 +118,7 @@ async function handleTurnstileMock(req, res) {
   );
 }
 
-async function serveStatic(req, res, pathname) {
+async function serveStatic(req, res, pathname, baseDir = publicDir) {
   let relative;
   try {
     relative = decodeURIComponent(pathname);
@@ -127,8 +128,8 @@ async function serveStatic(req, res, pathname) {
     return;
   }
   if (relative === "/") relative = "/index.html";
-  const filePath = resolve(publicDir, "." + normalize(relative));
-  if (filePath !== publicDir && !filePath.startsWith(publicDir + sep)) {
+  const filePath = resolve(baseDir, "." + normalize(relative));
+  if (filePath !== baseDir && !filePath.startsWith(baseDir + sep)) {
     res.writeHead(403);
     res.end("Forbidden");
     return;
@@ -190,6 +191,15 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (req.method === "GET" || req.method === "HEAD") {
+      // 仿博客演示页只在本机开发服务器提供，不随 Vercel 部署
+      if (pathname === "/__demo" || pathname === "/__demo/") {
+        await serveStatic(req, res, "/demo.html", devDir);
+        return;
+      }
+      if (pathname.startsWith("/dev/")) {
+        await serveStatic(req, res, pathname.slice(4), devDir);
+        return;
+      }
       await serveStatic(req, res, pathname);
       return;
     }
@@ -213,7 +223,8 @@ const server = createServer(async (req, res) => {
 server.listen(port, () => {
   console.log("");
   console.log("  tink-auth 本地预览已启动");
-  console.log(`  页面：   http://localhost:${port}`);
+  console.log(`  状态页： http://localhost:${port}`);
+  console.log(`  演示页： http://localhost:${port}/__demo   （仅本机开发，不随 Vercel 部署）`);
   console.log(`  数据库： PGlite 本地文件（端口 ${pgPort}），数据在 .data/pglite`);
   console.log("  验证码： 本地模拟 Turnstile，无需联网、无需任何 key");
   console.log("  按 Ctrl+C 停止");

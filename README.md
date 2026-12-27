@@ -1,6 +1,6 @@
 # tink-auth
 
-Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel**。
+Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel + Cloudflare Worker**。
 注册、登录、评论共用同一套用户体系和同一个登录 Cookie；以后博客上再加需要登录的功能，直接复用这套会话即可。
 
 项目与 Hugo 博客完全分开，目录：`D:\项目\自建\tink-auth`。
@@ -17,7 +17,9 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel**
 - **自建评论区**：按页面 slug 读取、发表、回复（只支持两层：主楼 + 回复）、删除自己的评论（删主楼会级联删除回复）。登录用户的名字 / 头像来自统一账号。
 - **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符，命中任意一条就弹一次 Turnstile；验证通过照常发布，不直接封禁。
 - **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Turnstile，不碰 Neon，也不需要任何 key，就能把注册、登录、评论、风控完整跑一遍。
-- **自带演示页面**：`public/index.html` 仿博客文章页，含明暗两套配色、登录弹窗、评论区，打开 `http://localhost:3000` 就能看。
+- **线上状态页**：`public/index.html` 是一张极简状态页，主文案 `TinkerLog'Auth服务上班ing`，部署在 Vercel 根路径。
+- **本地演示页**：仿博客文章页已移到 `dev/`，只在 `npm run dev` 时通过 `/__demo` 提供，不会随 Vercel 部署到线上。
+- **自定义域反代**：`worker/tink-auth-proxy.js` 是 Cloudflare Worker 源码，把 `https://api.tink.kz.ci` 反代到 Vercel 生产别名，绕开 Vercel 对 `kz.ci` 后缀的域名验证误判。
 
 没有做的（按之前的讨论刻意不做）：邮箱验证码 / 发信、GitHub OAuth、管理员后台、修改密码 / 找回密码、多级回复、评论点赞。Waline 的旧表 `wl_*` 完全没动。
 
@@ -33,7 +35,7 @@ npm install
 npm run dev
 ```
 
-打开 <http://localhost:3000>。
+打开 <http://localhost:3000> 可以看线上同款状态页；本地演示页在 <http://localhost:3000/__demo>。
 
 - 数据库：`.data/pglite`（本地文件），删掉 `.data` 再启动就是空库。
 - Turnstile：本地是模拟组件，点一下「我是人类」即可，不联网、不用 key。
@@ -64,7 +66,7 @@ npm run test:cors # 浏览器实测 http://localhost:1313 → http://localhost:3
 
 ---
 
-## 上线：Neon + Vercel
+## 上线：Neon + Vercel + Cloudflare Worker
 
 ### 第 1 步：Neon 建库、建表
 
@@ -121,13 +123,19 @@ git push -u origin main
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-### 第 4 步：绑定 api 子域名
+### 第 4 步：用 Cloudflare Worker 反代 api 子域名
 
-Vercel 项目 → Settings → Domains → 添加 `api.tink.kz.ci`。
-按页面提示去域名 DNS 添加记录，通常是在 `tink.kz.ci` 下加一条 `api` 的 `CNAME` 指向 Vercel 给出的目标（以 Vercel 页面显示的为准），然后等证书签发完成。
+> ⚠️ 不要把 `api.tink.kz.ci` 绑定到 Vercel 的 Domains。Vercel 会把 `kz.ci` 误判成你的主域名，要求到 `_vercel.kz.ci` 加 TXT 记录，而我们只能管理 `tink.kz.ci` 区域，验证不了。Vercel 侧继续用自动分配的生产域名 `tink-auth-kappa.vercel.app` 即可。
 
-确认：浏览器打开 `https://api.tink.kz.ci/api/config`，应该返回包含 `turnstileSiteKey` 和 `authBase: "https://api.tink.kz.ci/api/auth"` 的 JSON。
-也可以直接打开 `https://api.tink.kz.ci/`，用同一个演示页面在生产环境试注册 / 登录 / 评论。
+在 Cloudflare 控制台：
+
+1. **Workers & Pages → 创建 → Hello World**，Worker 名字填 `tink-auth-proxy`，先点部署。
+2. 进入 Worker → **编辑代码**，把 [`worker/tink-auth-proxy.js`](worker/tink-auth-proxy.js) 全部粘贴进去，点 **部署**。它只放行 `/api/*` 和根路径状态页，再原样转发到 `https://tink-auth-kappa.vercel.app`。
+3. Worker → **设置 → 域和路由 → 添加 → 自定义域**，填 `api.tink.kz.ci`，让 Cloudflare 自动接管 DNS 与证书；如果已有一条 `api` 的 CNAME 指向 Vercel，按提示删除/替换它（Worker 不需要那条 CNAME 指向 Vercel）。
+4. 等证书生效后测试：
+
+   - `https://api.tink.kz.ci/api/config` 返回包含 `turnstileSiteKey` 和 `authBase: "https://api.tink.kz.ci/api/auth"` 的 JSON；
+   - `https://api.tink.kz.ci/` 返回状态页 `TinkerLog'Auth服务上班ing`。
 
 ### 第 5 步：Cloudflare Turnstile
 
@@ -185,7 +193,7 @@ Cloudflare 控制台 → Turnstile → Add a site：
 - 调 `GET {apiBase}/api/auth/get-session`（带 cookie）判断登录态；
 - 维护登录 / 注册弹窗、评论列表、回复、删除、风控触发后的二次 Turnstile。
 
-样式变量如果要和 Solitude 主题对齐，覆盖 `--tk-primary`、`--tk-surface`、`--tk-text`、`--tk-border` 等即可，详见 CSS 顶部。演示页面用到的 `demo.css` 只是仿博客布局，**接入时不需要**。
+样式变量如果要和 Solitude 主题对齐，覆盖 `--tk-primary`、`--tk-surface`、`--tk-text`、`--tk-border` 等即可，详见 CSS 顶部。`dev/demo.css` 只是本地仿博客布局，**接入时不需要**。
 
 ### 以后新增需要登录的地方
 
@@ -266,8 +274,14 @@ tink-auth/
 │   ├── schema.sql            # 建表脚本（Neon 里执行这个）
 │   └── better-auth.generated.sql
 ├── public/
-│   ├── index.html            # 本地预览的演示页面
-│   └── assets/               # tink-auth.css / tink-auth.js / demo.css / avatar.jpg
+│   ├── index.html            # 线上状态页：TinkerLog'Auth服务上班ing
+│   └── assets/               # tink-auth.css / tink-auth.js（供 Hugo 接入复用）
+├── dev/
+│   ├── demo.html             # 仿博客演示页，只在 /__demo 提供
+│   ├── demo.css
+│   └── avatar.jpg
+├── worker/
+│   └── tink-auth-proxy.js    # Cloudflare Worker 反代源码
 ├── scripts/
 │   ├── migrate.mjs           # npm run db:migrate
 │   ├── gen-schema.mjs        # npm run gen:schema
@@ -275,7 +289,7 @@ tink-auth/
 │   ├── ui-check.mjs          # npm run test:ui
 │   └── cross-origin-check.mjs # npm run test:cors
 ├── test/risk.test.mjs
-├── dev-server.mjs            # 本地预览服务器（PGlite + 模拟 Turnstile）
+├── dev-server.mjs            # 本地预览服务器（PGlite + 模拟 Turnstile + /__demo）
 ├── vercel.json
 ├── package.json
 └── .env.example
@@ -289,4 +303,4 @@ tink-auth/
 - 评论删除是硬删除，删主楼会级联删回复；没有回收站 / 管理员后台。站长要删别人的评论目前只能进 Neon SQL Editor。
 - 生产环境未配置 `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 时，账号接口会直接报配置错误，不会悄悄跳过验证码。
 - Better Auth 的内置限流是每实例内存级的，Serverless 多实例下不是严格全局限流；评论风控主要靠数据库统计。
-- `public/` 里的演示页会随项目部署到 Vercel，正式接入 Hugo 后如果不想公开它，可以删掉 `public/index.html`、`public/assets/demo.css`，保留组件文件即可（或给 `public/` 配密码 / 移到别处）。
+- 生产环境 `public/` 只有状态页和 `tink-auth.css/js` 两个组件文件；仿博客文章页只在 `dev/` 下，由本地开发服务器通过 `/__demo` 提供，不会部署到 Vercel。

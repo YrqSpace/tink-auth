@@ -25,7 +25,7 @@ const context = await chromium.launchPersistentContext(join(outDir, "brave-profi
   args: ["--disable-crash-reporter", "--disable-breakpad", "--noerrdialogs"],
 });
 const page = context.pages()[0] || (await context.newPage());
-await page.goto("http://localhost:3000/", { waitUntil: "networkidle" });
+await page.goto("http://localhost:3000/__demo", { waitUntil: "networkidle" });
 await page.evaluate(() => localStorage.setItem("tink-demo-theme", "light"));
 await page.reload({ waitUntil: "networkidle" });
 await page.waitForSelector(".tk-editor-locked");

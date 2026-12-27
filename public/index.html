@@ -1,182 +1,261 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>给博客接上一套自己的账号和评论区 · Tinkerlog</title>
-    <meta name="description" content="TinkAuth 本地预览：Better Auth 统一账号 + 自建评论区" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%234f8ef7'/%3E%3Cpath d='M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z' fill='%23fff'/%3E%3C/svg%3E" />
-    <script>
-      (() => {
-        try {
-          const saved = localStorage.getItem("tink-demo-theme");
-          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
-        } catch {
-          document.documentElement.dataset.theme = "light";
+    <meta name="robots" content="noindex, nofollow" />
+    <title>TinkerLog'Auth服务上班ing</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%234f8ef7'/%3E%3Cpath d='M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f2f5fb;
+        --bg-glow-1: rgba(79, 142, 247, 0.22);
+        --bg-glow-2: rgba(124, 108, 255, 0.12);
+        --surface: rgba(255, 255, 255, 0.82);
+        --border: rgba(213, 219, 231, 0.85);
+        --text: #1d2433;
+        --muted: #6f7a8e;
+        --primary: #4f8ef7;
+        --primary-soft: rgba(79, 142, 247, 0.13);
+        --ok: #16a36a;
+        --ok-soft: rgba(22, 163, 106, 0.13);
+        --shadow: 0 24px 70px rgba(23, 32, 56, 0.12), 0 2px 8px rgba(23, 32, 56, 0.05);
+        --font: "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans SC",
+          system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1117;
+          --bg-glow-1: rgba(245, 197, 66, 0.1);
+          --bg-glow-2: rgba(96, 120, 255, 0.12);
+          --surface: rgba(27, 30, 39, 0.86);
+          --border: rgba(44, 50, 66, 0.9);
+          --text: #eef1f7;
+          --muted: #8f98ab;
+          --primary: #f5c542;
+          --primary-soft: rgba(245, 197, 66, 0.14);
+          --ok: #3ddc97;
+          --ok-soft: rgba(61, 220, 151, 0.12);
+          --shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.3);
         }
-      })();
-    </script>
-    <link rel="stylesheet" href="/assets/tink-auth.css" />
-    <link rel="stylesheet" href="/assets/demo.css" />
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        font-family: var(--font);
+        color: var(--text);
+        background:
+          radial-gradient(900px 460px at 86% -10%, var(--bg-glow-1), transparent 62%),
+          radial-gradient(760px 420px at -8% 16%, var(--bg-glow-2), transparent 60%),
+          var(--bg);
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+
+      .card {
+        position: relative;
+        width: min(100%, 560px);
+        padding: 46px 40px 38px;
+        text-align: center;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 28px;
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(18px) saturate(1.3);
+        -webkit-backdrop-filter: blur(18px) saturate(1.3);
+        animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      }
+
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 3px;
+        border-radius: 28px 28px 0 0;
+        background: linear-gradient(90deg, transparent, var(--primary), transparent);
+        opacity: 0.8;
+      }
+
+      .logo {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 20px;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 10px 24px rgba(59, 111, 240, 0.3);
+      }
+
+      .logo svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 14px;
+        margin-bottom: 18px;
+        border-radius: 999px;
+        background: var(--ok-soft);
+        color: var(--ok);
+        font-size: 0.78rem;
+        font-weight: 650;
+        letter-spacing: 0.06em;
+      }
+
+      .status i {
+        position: relative;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .status i::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.35;
+        animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.5rem, 5vw, 2.05rem);
+        font-weight: 800;
+        line-height: 1.4;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        overflow-wrap: anywhere;
+      }
+
+      .accent {
+        display: inline-block;
+        width: 44px;
+        height: 4px;
+        margin: 20px auto 0;
+        border-radius: 4px;
+        background: var(--primary);
+      }
+
+      .sub {
+        margin: 16px 0 0;
+        font-size: 0.9rem;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+
+      .foot {
+        margin-top: 30px;
+        padding-top: 18px;
+        border-top: 1px dashed var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 0.76rem;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+      }
+
+      .foot code {
+        font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+        font-size: 0.74rem;
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+
+      @keyframes ping {
+        75%,
+        100% {
+          transform: scale(2);
+          opacity: 0;
+        }
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(14px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .card {
+          padding: 38px 24px 30px;
+          border-radius: 24px;
+        }
+
+        .logo {
+          width: 56px;
+          height: 56px;
+          border-radius: 16px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .card,
+        .status i::after {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <header class="site-header">
-      <div class="site-header-inner">
-        <a class="brand" href="#top" aria-label="Tinkerlog's blog 首页">
-          <span class="brand-mark">
-            <svg viewBox="0 0 48 48" aria-hidden="true">
-              <rect width="48" height="48" rx="14" fill="#4f8ef7" />
-              <path d="M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z" fill="#fff" opacity=".95" />
-              <circle cx="22" cy="24.2" r="1.7" fill="#3b6ff0" />
-              <path d="M28 17.2c1.5-2.2 3.6-3.4 6-3.5-.6 2.2-1.5 4-3 5.4" fill="#fff" opacity=".9" />
-            </svg>
-          </span>
-          <span class="brand-text">Tinkerlog<span class="brand-light">'s blog</span></span>
-        </a>
-
-        <nav class="site-nav" aria-label="主导航">
-          <a href="#top">首页</a>
-          <a class="is-active" href="#top" aria-current="page">文章</a>
-          <a href="#try">标签</a>
-          <a href="#why">关于</a>
-          <a href="#try">归档</a>
-          <a href="#try">友链</a>
-          <a href="#try">联系</a>
-        </nav>
-
-        <div class="header-actions">
-          <button type="button" id="themeToggle" class="icon-btn" aria-label="切换明暗主题" title="切换明暗主题">
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z" />
-            </svg>
-            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4.2" />
-              <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" />
-            </svg>
-          </button>
-          <div data-tink-auth-user></div>
-        </div>
-      </div>
-    </header>
-
-    <main class="page-shell" id="top">
-      <div class="content-grid">
-        <article class="post-card">
-          <header class="post-header">
-            <div class="post-tags">
-              <span class="pill">折腾记录</span>
-              <span class="pill pill-muted">全栈</span>
-            </div>
-            <h1>给博客接上一套自己的账号和评论区</h1>
-            <p class="post-sub">从 Waline 换成 Better Auth + Neon：注册、登录、评论风控，全部长在同一个域名下。</p>
-            <div class="post-meta">
-              <img class="meta-avatar" src="/assets/avatar.jpg" alt="" />
-              <span class="meta-author">Tinkerlog</span>
-              <span class="dot"></span>
-              <time datetime="2026-12-26">2026-12-26</time>
-              <span class="dot"></span>
-              <span>约 4 分钟</span>
-            </div>
-          </header>
-
-          <div class="post-body">
-            <p>旧博客一直用 Waline，评论能跑，但登录是 Waline 自己的。以后要是再加点别的需要登录的小工具，就得再养一套账号。趁着这次重构，干脆把这块换成了自己的：<strong>Better Auth 管账号，评论直接读同一个 session</strong>。</p>
-
-            <h2 id="why">为什么又折腾一套</h2>
-            <p>需求其实就一句话：<strong>登录一次，评论区能用，以后加别的也能用。</strong>所以没做两套 token 互相同步，而是让账号服务和评论接口共用同一张用户表、同一个 <code>HttpOnly</code> Cookie。评论表里的 <code>user_id</code> 直接引用账号表的用户，以后要加收藏、留言板或者别的登录页面，继续认这个 Cookie 就行。</p>
-
-            <div class="callout">
-              <strong>提示：</strong>下面的评论区不是截图，也不是演示图。注册、登录、发评论、回复、删除，全部在调真实接口；只是本地预览把数据库和验证码换成了离线版本。
-            </div>
-
-            <h2 id="how">登录一次，全站通用</h2>
-            <p>账号服务挂在 <code>api.tink.kz.ci</code>，登录态 Cookie 的作用域是 <code>.tink.kz.ci</code>。也就是说，在博客页面上登录之后，请求评论接口会自动带上同一个 Cookie，服务端不用再问一遍“你是谁”。退出登录也是同一个地方，退一次，全站都退干净。</p>
-            <p>注册和登录都强制过 Cloudflare Turnstile，不折腾邮箱验证码。密码由 Better Auth 负责哈希和校验，数据库里不存明文。</p>
-
-            <h2 id="risk">评论为什么还要风控</h2>
-            <p>发评论默认不需要验证码，登录后直接发就行。只有命中下面几种情况，才会单独弹一次人机验证：<strong>短时间发得太频繁、刚注册的新号、同一 IP 连续刷、重复内容、链接太多或者文案像广告</strong>。</p>
-            <p>命中风控也不会直接拒绝，验证通过就照常发布。IP 只存 HMAC 哈希，用来做频率统计，不保存原始地址。</p>
-
-            <h2 id="try">你现在可以试什么</h2>
-            <ul>
-              <li>点右上角的「登录」，切到「注册」创建一个账号（本地预览不校验邮箱真假）</li>
-              <li>注册完直接发一条评论：新账号会触发风控，点一下模拟验证码就能过</li>
-              <li>再发几条、重复发，或者内容里带两个链接试试，风控会再次出现</li>
-              <li>点自己评论下面的「回复」或「删除」，看看登录态是不是一直跟着你</li>
-              <li>点右上角的月亮 / 太阳，切到深色模式看看另一套配色</li>
-            </ul>
-            <p>代码在 <code>tink-auth</code> 目录里，和 Hugo 博客完全分开。本地的数据只写到本机文件，不会碰到 Neon，也不会调用 Cloudflare。</p>
-          </div>
-        </article>
-
-        <aside class="sidebar" aria-label="侧边栏">
-          <div class="side-card profile-card">
-            <img class="side-avatar" src="/assets/avatar.jpg" alt="Tinkerlog 的头像" />
-            <h3>Tinkerlog</h3>
-            <p class="side-bio">记录折腾博客的日常</p>
-            <div class="side-stats">
-              <div><strong>20</strong><span>文章</span></div>
-              <div><strong>4.0万</strong><span>字数</span></div>
-              <div><strong>368</strong><span>天</span></div>
-            </div>
-          </div>
-
-          <div class="side-card toc-card">
-            <h4>本文目录</h4>
-            <a href="#why">为什么又折腾一套</a>
-            <a href="#how">登录一次，全站通用</a>
-            <a href="#risk">评论为什么还要风控</a>
-            <a href="#try">你现在可以试什么</a>
-          </div>
-
-          <div class="side-card hint-card">
-            <span class="hint-badge">本地预览模式</span>
-            <p>现在跑的是本地 PGlite 和模拟 Turnstile，不联网、不花钱，也不会写入你的 Neon 数据库。</p>
-          </div>
-        </aside>
+    <main class="card">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 48 48">
+          <rect width="48" height="48" rx="14" fill="#4f8ef7" />
+          <path
+            d="M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z"
+            fill="#fff"
+            opacity=".95"
+          />
+          <circle cx="22" cy="24.2" r="1.7" fill="#3b6ff0" />
+          <path d="M28 17.2c1.5-2.2 3.6-3.4 6-3.5-.6 2.2-1.5 4-3 5.4" fill="#fff" opacity=".9" />
+        </svg>
       </div>
 
-      <section class="comments-shell" aria-label="评论区">
-        <div data-tink-comments data-page="/p/self-hosted-comments"></div>
-      </section>
+      <div class="status"><i aria-hidden="true"></i>在线</div>
+      <h1>TinkerLog'Auth服务上班ing</h1>
+      <div class="accent" aria-hidden="true"></div>
+      <p class="sub">统一账号 · 评论区 · 登录态共享</p>
+
+      <div class="foot">
+        <span>TinkerLog</span>
+        <span>·</span>
+        <code>api.tink.kz.ci</code>
+      </div>
     </main>
-
-    <footer class="site-footer">
-      © 2026 Tinkerlog <span>·</span> 统一账号与评论区本地预览 <span>·</span> Better Auth + Neon + Vercel
-    </footer>
-
-    <script type="module">
-      import { initTinkAuth } from "/assets/tink-auth.js";
-
-      initTinkAuth({
-        apiBase: "",
-        navMount: "[data-tink-auth-user]",
-        commentsMount: "[data-tink-comments]",
-        page: "/p/self-hosted-comments",
-      });
-    </script>
-    <script>
-      (() => {
-        const button = document.getElementById("themeToggle");
-        if (!button) return;
-        const syncLabel = () => {
-          const dark = document.documentElement.dataset.theme === "dark";
-          button.setAttribute("aria-label", dark ? "切换到浅色模式" : "切换到深色模式");
-          button.setAttribute("title", dark ? "切换到浅色模式" : "切换到深色模式");
-        };
-        button.addEventListener("click", () => {
-          const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-          document.documentElement.dataset.theme = next;
-          try {
-            localStorage.setItem("tink-demo-theme", next);
-          } catch {
-            // ignore
-          }
-          syncLabel();
-        });
-        syncLabel();
-      })();
-    </script>
   </body>
 </html>
