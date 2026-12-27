@@ -556,7 +556,7 @@ function ensureModal() {
       <button type="button" class="tk-modal-close" data-tk-modal-close aria-label="关闭登录弹窗">${ICONS.close}</button>
       <div class="tk-modal-brand"><span class="tk-brand-mark">${ICONS.whale}</span><span>Tinkerlog 统一账号</span></div>
       <h3 class="tk-modal-title" id="tk-modal-title" data-tk-modal-title>欢迎回来</h3>
-      <p class="tk-modal-sub" data-tk-modal-sub>登录一次，评论区和以后新增的功能都能直接用。</p>
+      <p class="tk-modal-sub" data-tk-modal-sub>登录一次，方便全站</p>
       <div class="tk-tabs" role="tablist" aria-label="登录或注册">
         <span class="tk-tab-indicator" aria-hidden="true"></span>
         <button type="button" class="tk-tab is-active" role="tab" aria-selected="true" data-tk-tab="login">登录</button>
@@ -608,7 +608,7 @@ function updateModalModeUI() {
   modal.querySelector("[data-tk-modal-title]").textContent = isRegister ? "创建你的账号" : "欢迎回来";
   modal.querySelector("[data-tk-modal-sub]").textContent = isRegister
     ? "注册后自动登录。同一个账号，评论区和其他接入的服务都能用。"
-    : "登录一次，评论区和以后新增的功能都能直接用。";
+    : "登录一次，方便全站";
   modal.querySelector("[data-tk-submit-label]").textContent = isRegister ? "注册并登录" : "登录";
   const password = modal.querySelector('input[name="password"]');
   password.placeholder = isRegister ? "设置密码，至少 8 位" : "输入密码";
