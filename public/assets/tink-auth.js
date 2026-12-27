@@ -11,6 +11,7 @@ const state = {
   apiBase: "",
   authBase: "/api/auth",
   commentsBase: "/api/comments",
+  emojiBase: "/emoji/waline",
   config: null,
   fatalError: null,
   user: null,
@@ -25,6 +26,8 @@ const state = {
   submitting: false,
   captchaPending: false,
   commentCaptcha: null,
+  emojiPanelOpen: false,
+  emojiData: null,
   modalOpen: false,
   modalMode: "login",
   authSubmitting: false,
@@ -88,10 +91,16 @@ function avatarHtml(user, extraClass = "") {
 
 function formatContent(content) {
   const escaped = escapeHtml(content);
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, (raw) => {
+  // 白名单表情标记：[[emoji:bmoji/bmoji_smile_cry]] / [[emoji:bilibili/bb_cute]]
+  const withEmoji = escaped.replace(/\[\[emoji:(bmoji|bilibili)\/([a-z0-9_]+)\]\]/gi, (_match, pack, name) => {
+    const safePack = pack.toLowerCase();
+    const safeName = name.toLowerCase();
+    return `<img class="tk-emoji tk-emoji-${safePack}" src="${escapeHtml(state.emojiBase)}/${safePack}/${safeName}.png" alt="" loading="lazy" draggable="false">`;
+  });
+  return withEmoji.replace(/(https?:\/\/[^\s<]+)/g, (raw) => {
     let url = raw;
     let trail = "";
-    while (/[.,;:!?)]$/.test(url)) {
+    while (/[.,;:!?)\]}）】》，。；！？、]$/.test(url)) {
       trail = url.slice(-1) + trail;
       url = url.slice(0, -1);
     }
@@ -746,6 +755,7 @@ function renderEditor() {
 
   hideCommentCaptcha();
   state.captchaPending = false;
+  state.emojiPanelOpen = false;
 
   if (state.fatalError) {
     container.innerHTML = "";
@@ -784,10 +794,12 @@ function renderEditor() {
     <div class="tk-editor-foot">
       <span class="tk-as-user">以 <strong>${escapeHtml(state.user.name)}</strong> 的身份评论</span>
       <div class="tk-editor-right">
+        <button type="button" class="tk-emoji-btn" data-tk-action="toggle-emoji" aria-expanded="false" title="插入表情"><span aria-hidden="true">😀</span><span>表情</span></button>
         <span class="tk-counter" data-tk-counter>0 / 2000</span>
         <button type="button" class="tk-btn tk-btn-primary" data-tk-action="submit-comment">发表评论</button>
       </div>
     </div>
+    <div class="tk-emoji-panel" data-tk-emoji-panel hidden></div>
     <div class="tk-inline-error" data-tk-comment-error role="alert" hidden></div>
     <div class="tk-comment-captcha" data-tk-comment-captcha hidden></div>
   </div>`;
@@ -805,6 +817,120 @@ function updateCounter() {
   const length = Array.from(textarea.value).length;
   counter.textContent = `${length} / 2000`;
   counter.classList.toggle("is-warn", length > 1900);
+}
+
+/* ---------- B 站表情包（bmoji 小黄脸 + bilibili 大表情） ---------- */
+
+const EMOJI_PACKS = [
+  { key: "bmoji", prefix: "bmoji_", label: "B站小黄脸" },
+  { key: "bilibili", prefix: "bb_", label: "B站大表情" },
+];
+
+async function loadEmojiData() {
+  if (state.emojiData) return state.emojiData;
+  const groups = await Promise.all(
+    EMOJI_PACKS.map(async (pack) => {
+      try {
+        const response = await fetch(`${state.emojiBase}/${pack.key}/info.json`);
+        if (!response.ok) throw new Error("emoji pack unavailable");
+        const info = await response.json();
+        return { pack, info: info && Array.isArray(info.items) ? info : null };
+      } catch {
+        return { pack, info: null };
+      }
+    }),
+  );
+  if (groups.some((group) => group.info)) state.emojiData = groups;
+  return groups;
+}
+
+async function renderEmojiPanel() {
+  const comments = state.elements.comments;
+  const panel = comments?.querySelector("[data-tk-emoji-panel]");
+  if (!panel) return;
+  panel.innerHTML = '<div class="tk-emoji-loading">表情加载中…</div>';
+  const groups = await loadEmojiData();
+  if (!state.emojiPanelOpen || !panel.isConnected) return;
+
+  panel.innerHTML = groups
+    .map(({ pack, info }) => {
+      if (!info) {
+        return `<section class="tk-emoji-group"><h4>${escapeHtml(pack.label)}</h4><p class="tk-emoji-empty">加载失败，关掉再点一次「表情」重试</p></section>`;
+      }
+      const type = /^[a-z0-9]+$/i.test(String(info.type || "png")) ? String(info.type || "png").toLowerCase() : "png";
+      const prefix = escapeHtml(info.prefix || pack.prefix);
+      const buttons = info.items
+        .map((rawItem) => {
+          const item = String(rawItem).replace(/[^a-z0-9_-]/gi, "");
+          if (!item) return "";
+          const filename = `${info.prefix || pack.prefix}${item}`;
+          const url = `${escapeHtml(state.emojiBase)}/${pack.key}/${prefix}${escapeHtml(item)}.${type}`;
+          return `<button type="button" class="tk-emoji-item" data-tk-action="insert-emoji" data-tk-emoji="${pack.key}/${escapeHtml(filename)}" title="${escapeHtml(item)}" aria-label="${escapeHtml(item)}"><img src="${url}" alt="${escapeHtml(item)}" loading="lazy" draggable="false"></button>`;
+        })
+        .join("");
+      return `<section class="tk-emoji-group"><h4>${escapeHtml(info.name || pack.label)}</h4><div class="tk-emoji-grid">${buttons}</div></section>`;
+    })
+    .join("");
+}
+
+function closeEmojiPanel() {
+  state.emojiPanelOpen = false;
+  const comments = state.elements.comments;
+  const panel = comments?.querySelector("[data-tk-emoji-panel]");
+  if (panel) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+  }
+  const button = comments?.querySelector('[data-tk-action="toggle-emoji"]');
+  if (button) {
+    button.classList.remove("is-active");
+    button.setAttribute("aria-expanded", "false");
+  }
+}
+
+function toggleEmojiPanel() {
+  const comments = state.elements.comments;
+  const panel = comments?.querySelector("[data-tk-emoji-panel]");
+  if (!panel) return;
+  state.emojiPanelOpen = !state.emojiPanelOpen;
+  const button = comments.querySelector('[data-tk-action="toggle-emoji"]');
+  if (button) {
+    button.classList.toggle("is-active", state.emojiPanelOpen);
+    button.setAttribute("aria-expanded", String(state.emojiPanelOpen));
+  }
+  if (!state.emojiPanelOpen) {
+    panel.hidden = true;
+    panel.innerHTML = "";
+    return;
+  }
+  panel.hidden = false;
+  void renderEmojiPanel().then(() => {
+    if (state.emojiPanelOpen && panel.isConnected) {
+      requestAnimationFrame(() =>
+        panel.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" }),
+      );
+    }
+  });
+}
+
+function insertEmoji(value) {
+  const comments = state.elements.comments;
+  const textarea = comments?.querySelector("[data-tk-draft]");
+  if (!textarea || !/^(?:bmoji|bilibili)\/[a-z0-9_-]+$/i.test(String(value || ""))) return;
+  const token = `[[emoji:${value.toLowerCase()}]]`;
+  const start = Number.isInteger(textarea.selectionStart) ? textarea.selectionStart : textarea.value.length;
+  const end = Number.isInteger(textarea.selectionEnd) ? textarea.selectionEnd : start;
+  textarea.value = textarea.value.slice(0, start) + token + textarea.value.slice(end);
+  state.draft = textarea.value;
+  textarea.focus({ preventScroll: true });
+  const cursor = start + token.length;
+  try {
+    textarea.setSelectionRange(cursor, cursor);
+  } catch {
+    // ignore
+  }
+  updateCounter();
+  hideCommentError();
 }
 
 function skeletonCards() {
@@ -1190,6 +1316,8 @@ function onCommentsClick(event) {
   } else if (action === "submit-comment") submitComment();
   else if (action === "reply") startReply(button.dataset.tkId);
   else if (action === "delete") handleDelete(button.dataset.tkId);
+  else if (action === "toggle-emoji") toggleEmojiPanel();
+  else if (action === "insert-emoji") insertEmoji(button.dataset.tkEmoji);
 }
 
 function onCommentsInput(event) {
@@ -1208,7 +1336,10 @@ function onCommentsKeydown(event) {
 }
 
 function onDocumentKeydown(event) {
-  if (!state.modalOpen) return;
+  if (!state.modalOpen) {
+    if (event.key === "Escape" && state.emojiPanelOpen) closeEmojiPanel();
+    return;
+  }
   if (event.key === "Escape") {
     event.preventDefault();
     closeAuthModal();
@@ -1235,6 +1366,12 @@ function onDocumentKeydown(event) {
   }
 }
 
+function onDocumentClick(event) {
+  if (!state.emojiPanelOpen) return;
+  if (event.target.closest?.("[data-tk-emoji-panel], [data-tk-action='toggle-emoji']")) return;
+  closeEmojiPanel();
+}
+
 /* ---------- 启动 ---------- */
 
 async function retryBootstrap() {
@@ -1244,10 +1381,11 @@ async function retryBootstrap() {
 async function bootstrap() {
   state.fatalError = null;
   state.authReady = false;
-  state.commentsLoading = true;
+  const hasComments = Boolean(state.elements.comments);
+  state.commentsLoading = hasComments;
   state.commentsError = null;
   renderNav();
-  renderShell();
+  if (hasComments) renderShell();
 
   try {
     const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/config"));
@@ -1266,11 +1404,31 @@ async function bootstrap() {
     return;
   }
 
-  await Promise.all([loadSession(), loadComments()]);
+  if (hasComments) await Promise.all([loadSession(), loadComments()]);
+  else await loadSession();
 }
 
 export async function initTinkAuth(options = {}) {
+  // 同一页面可能经过 Swup/PJAX 多次进入，先把上一页的临时状态清掉。
+  if (state.commentCaptcha) {
+    state.commentCaptcha.destroy();
+    state.commentCaptcha = null;
+  }
+  if (state.modalOpen) closeAuthModal();
+  state.submitting = false;
+  state.captchaPending = false;
+  state.emojiPanelOpen = false;
+  state.draft = "";
+  state.replyTo = null;
+  state.pendingReplyId = null;
+  state.comments = [];
+  state.commentsError = null;
+  state.fatalError = null;
+
   if (typeof options.apiBase === "string") state.apiBase = stripTrailingSlash(options.apiBase);
+  if (typeof options.emojiBase === "string") {
+    state.emojiBase = stripTrailingSlash(options.emojiBase) || "/emoji/waline";
+  }
   state.elements.nav =
     typeof options.navMount === "string" ? document.querySelector(options.navMount) : options.navMount || null;
   state.elements.comments =
@@ -1285,6 +1443,7 @@ export async function initTinkAuth(options = {}) {
   ensureToast();
   if (!state.listenersBound) {
     document.addEventListener("keydown", onDocumentKeydown);
+    document.addEventListener("click", onDocumentClick);
     state.listenersBound = true;
   }
   if (state.elements.nav) state.elements.nav.addEventListener("click", onNavClick);

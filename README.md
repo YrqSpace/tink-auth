@@ -17,6 +17,8 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel +
 - **自建评论区**：按页面 slug 读取、发表、回复（只支持两层：主楼 + 回复）、删除自己的评论（删主楼会级联删除回复）。登录用户的名字 / 头像来自统一账号。
 - **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符，命中任意一条就弹一次 Turnstile；验证通过照常发布，不直接封禁。
 - **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Turnstile，不碰 Neon，也不需要任何 key，就能把注册、登录、评论、风控完整跑一遍。
+- **B 站表情包**：评论输入框自带表情面板，使用 Waline 同款 `bmoji`（小黄脸）和 `bilibili`（大表情）原图，图片已本地化到 `public/emoji/waline/`，不依赖 unpkg。
+- **Waline 迁移脚本**：`scripts/import-waline.mjs` 可把 Waline 导出的 JSON 迁成 legacy 用户 + 评论，按 Hugo 的 aliases 把旧链接映射到新 slug，保留回复关系和原来的表情图片。
 - **线上状态页**：`public/index.html` 是一张极简状态页，主文案 `TinkerLog'Auth服务上班ing`，部署在 Vercel 根路径。
 - **本地演示页**：仿博客文章页已移到 `dev/`，只在 `npm run dev` 时通过 `/__demo` 提供，不会随 Vercel 部署到线上。
 - **自定义域反代**：`worker/tink-auth-proxy.js` 是 Cloudflare Worker 源码，把 `https://api.tink.kz.ci` 反代到 Vercel 生产别名，绕开 Vercel 对 `kz.ci` 后缀的域名验证误判。
@@ -161,12 +163,14 @@ Cloudflare 控制台 → Turnstile → Add a site：
 
 ## 接入 Hugo 博客
 
-前端组件就是两个文件，无构建依赖：
+前端组件没有构建依赖：
 
 - [`public/assets/tink-auth.css`](public/assets/tink-auth.css)：所有 `.tk-*` 组件样式，颜色变量挂在 `:root` 和 `[data-theme="dark"]` 上。
 - [`public/assets/tink-auth.js`](public/assets/tink-auth.js)：原生 ES Module，导出 `initTinkAuth(options)`。
+- [`public/assets/tink-auth-init.js`](public/assets/tink-auth-init.js)：给 Swup / PJAX 主题用的自动挂载脚本，首次进入和 `pjax:complete` 后都会重新初始化；本地 `localhost` 自动连 `http://localhost:3000`，线上自动连 `https://api.tink.kz.ci`。
+- `public/emoji/waline/`：B 站两套表情原图（`bmoji` + `bilibili`）和各自的 `info.json`。
 
-把这两个文件放到 Hugo 的 `static/assets/`（或你放其他资源的路径），然后在主题里加挂载点和脚本：
+把 `tink-auth.css` 放到 `static/css/`，把两个 JS 放到 `static/js/`，把 `emoji/waline` 放到 `static/emoji/waline/`。然后在主题里加挂载点：
 
 ```html
 <!-- 顶栏右侧：登录按钮 / 头像昵称 / 退出 -->
@@ -174,24 +178,23 @@ Cloudflare 控制台 → Turnstile → Add a site：
 
 <!-- 文章页底部：评论区，data-page 用文章永久链接 -->
 <div data-tink-comments data-page="{{ .RelPermalink }}"></div>
-
-<script type="module">
-  import { initTinkAuth } from "/assets/tink-auth.js";
-
-  initTinkAuth({
-    apiBase: "https://api.tink.kz.ci",          // 本地 Hugo 预览可换成 http://localhost:3000
-    navMount: "[data-tink-auth-user]",          // 可省略：不传就只渲染评论区
-    commentsMount: "[data-tink-comments]",      // 可省略：不传就只渲染登录按钮
-    // page 不传时优先用 data-page，其次 location.pathname
-  });
-</script>
 ```
 
-组件会自动：
+并引入样式和自动挂载脚本：
+
+```html
+<link rel="stylesheet" href="/css/tink-auth.css">
+<script type="module" src="/js/tink-auth-init.js"></script>
+```
+
+`tink-auth-init.js` 会自动：
 
 - 调 `GET {apiBase}/api/config` 取 Turnstile Site Key 和是否为本地模拟；
 - 调 `GET {apiBase}/api/auth/get-session`（带 cookie）判断登录态；
 - 维护登录 / 注册弹窗、评论列表、回复、删除、风控触发后的二次 Turnstile。
+- 处理 `pjax:complete`，Swup 跳转或后退后重新挂载登录区和评论区。
+
+新版 Solitude 主题已经按这个方式接好：`themes/solitude/layouts/_partials/header.html` 放了 `[data-tink-auth-user]`，`comments.html` 增加了 `tink` 评论组件分支，`hugo.yaml` 里 `params.solitude.comment.use: tink`，`assets/css/custom.css` 末尾有少量适配样式。
 
 样式变量如果要和 Solitude 主题对齐，覆盖 `--tk-primary`、`--tk-surface`、`--tk-text`、`--tk-border` 等即可，详见 CSS 顶部。`dev/demo.css` 只是本地仿博客布局，**接入时不需要**。
 
@@ -200,6 +203,33 @@ Cloudflare 控制台 → Turnstile → Add a site：
 - **前端**：同域（或同属 `.tink.kz.ci`）的页面直接 `fetch("https://api.tink.kz.ci/api/auth/get-session", { credentials: "include" })`，返回 `{ user, session }` 或 `null`；注册 / 登录调 `/api/auth/sign-in/email` 时记得带 `x-captcha-response`。
 - **服务端（其他 Vercel 函数 / 后端）**：把浏览器的 `Cookie` 头转发给 `GET https://api.tink.kz.ci/api/auth/get-session`，返回 `user.id` 就是统一用户 ID；或者连同一个 Neon 库，用同一个 `SESSION_SECRET` 实例化 Better Auth 调 `auth.api.getSession`。
 - 新功能的表用 `user_id text references "user"(id)` 关联即可，和 `comments.user_id` 一样。
+
+---
+
+## Waline 旧评论迁移
+
+导出 JSON 后（文件里有邮箱、旧密码哈希，**不要提交到 Git**），运行：
+
+```powershell
+node scripts/import-waline.mjs "D:\path\waline.json" `
+  --posts "D:\...\blog\content\posts" `
+  --out ".preview\waline.sql"
+```
+
+先在本地 PGlite 演练只加 `--apply`（先 `npm run dev`）；要更新已导入评论的内容（比如表情标记升级）再追加 `--update`：
+
+```powershell
+$env:DATABASE_URL="postgresql://postgres@127.0.0.1:54329/postgres"
+node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts" --update --apply
+```
+
+脚本行为：
+
+- 只迁移 `status=approved` 的真实评论；spam 和站长删除后留下的 `此评论类型为AD` 占位会跳过。
+- 旧页面地址按 Hugo 文章的 `aliases` 映射到当前的 `/p/:slug`；找不到映射的跳过。
+- 评论者按邮箱 / GitHub 账号归并成 legacy 用户：id 固定 `waline-u-<hash>`、邮箱是合成地址 `waline-<hash>@legacy.tink.kz.ci`、没有密码，不能登录，也不会占用以后真实注册的邮箱。
+- 评论 id 固定 `waline-<objectId>`，回复关系写进 `parent_id`；可重复执行，加 `--update` 会同步 content。
+- Waline 的 `<img class="wl-emoji" ...>` 会转成 `[[emoji:bmoji/文件名]]` 或 `[[emoji:bilibili/文件名]]`，由前端用本地原图渲染；Markdown / HTML 链接转成「文字（网址）」；点赞、置顶、评论者个人网址不迁移。
 
 ---
 
@@ -275,7 +305,8 @@ tink-auth/
 │   └── better-auth.generated.sql
 ├── public/
 │   ├── index.html            # 线上状态页：TinkerLog'Auth服务上班ing
-│   └── assets/               # tink-auth.css / tink-auth.js（供 Hugo 接入复用）
+│   ├── assets/               # tink-auth.css / tink-auth.js / tink-auth-init.js
+│   └── emoji/waline/         # bmoji + bilibili 表情原图和 info.json
 ├── dev/
 │   ├── demo.html             # 仿博客演示页，只在 /__demo 提供
 │   ├── demo.css
@@ -285,6 +316,7 @@ tink-auth/
 ├── scripts/
 │   ├── migrate.mjs           # npm run db:migrate
 │   ├── gen-schema.mjs        # npm run gen:schema
+│   ├── import-waline.mjs     # npm run import:waline
 │   ├── api-check.mjs         # npm run test:api
 │   ├── ui-check.mjs          # npm run test:ui
 │   └── cross-origin-check.mjs # npm run test:cors
@@ -303,4 +335,4 @@ tink-auth/
 - 评论删除是硬删除，删主楼会级联删回复；没有回收站 / 管理员后台。站长要删别人的评论目前只能进 Neon SQL Editor。
 - 生产环境未配置 `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 时，账号接口会直接报配置错误，不会悄悄跳过验证码。
 - Better Auth 的内置限流是每实例内存级的，Serverless 多实例下不是严格全局限流；评论风控主要靠数据库统计。
-- 生产环境 `public/` 只有状态页和 `tink-auth.css/js` 两个组件文件；仿博客文章页只在 `dev/` 下，由本地开发服务器通过 `/__demo` 提供，不会部署到 Vercel。
+- 生产环境 `public/` 只有状态页、TinkAuth 组件文件和本地化的 B 站表情资源；仿博客文章页只在 `dev/` 下，由本地开发服务器通过 `/__demo` 提供，不会部署到 Vercel。旧 Waline 评论里已删除的广告占位、spam 和点赞/置顶/个人网址不迁移，原始导出 JSON 请自行保留备份。

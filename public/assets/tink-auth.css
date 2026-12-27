@@ -630,6 +630,27 @@ body.tk-no-scroll {
   border-bottom-color: var(--tk-primary);
 }
 
+.tk-comment-text .tk-emoji {
+  display: inline-block;
+  width: 1.5em;
+  height: 1.5em;
+  max-width: none;
+  margin: 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  object-fit: contain;
+  vertical-align: -0.36em;
+}
+
+.tk-comment-text .tk-emoji-bilibili {
+  width: 1.5em;
+  height: 1.5em;
+  vertical-align: -0.36em;
+}
+
 .tk-comment-actions {
   display: flex;
   align-items: center;
@@ -1174,6 +1195,112 @@ body.tk-no-scroll {
 .tk-toast.is-show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* ---------- 表情选择面板（bmoji + bilibili） ---------- */
+
+.tk-emoji-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--tk-border);
+  border-radius: 999px;
+  background: var(--tk-surface-2);
+  color: var(--tk-text-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.tk-emoji-btn:hover,
+.tk-emoji-btn.is-active {
+  color: var(--tk-primary);
+  border-color: var(--tk-primary);
+  background: var(--tk-primary-soft);
+}
+
+.tk-emoji-btn > span:first-child {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.tk-emoji-panel {
+  margin-top: 12px;
+  padding: 12px;
+  max-height: 262px;
+  overflow-y: auto;
+  background: var(--tk-surface-2);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-md);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.tk-emoji-panel[hidden] {
+  display: none !important;
+}
+
+.tk-emoji-loading,
+.tk-emoji-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--tk-muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.tk-emoji-group + .tk-emoji-group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--tk-border);
+}
+
+.tk-emoji-group h4 {
+  margin: 0 0 8px;
+  color: var(--tk-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.tk-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+}
+
+.tk-emoji-item {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.tk-emoji-item:hover {
+  background: var(--tk-primary-soft);
+  transform: translateY(-1px);
+}
+
+.tk-emoji-item img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  max-width: none;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 /* ---------- 响应式 ---------- */
