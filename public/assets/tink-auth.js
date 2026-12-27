@@ -1134,7 +1134,6 @@ function renderShell() {
     <div class="tk-comments-head">
       <div>
         <h2 class="tk-comments-title">评论</h2>
-        <p class="tk-comments-sub">一个账号，评论区和其他服务都能用</p>
       </div>
       <span class="tk-count" data-tk-count></span>
     </div>
