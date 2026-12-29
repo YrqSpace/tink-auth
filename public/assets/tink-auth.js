@@ -44,6 +44,7 @@ const state = {
 
 const ICONS = {
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>',
+  github: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.18c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.03 1.78 2.71 1.27 3.37.97.1-.75.4-1.27.73-1.56-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.2-3.1-.12-.29-.52-1.47.11-3.06 0 0 .98-.31 3.2 1.18a11.1 11.1 0 0 1 5.82 0c2.22-1.49 3.2-1.18 3.2-1.18.63 1.59.23 2.77.11 3.06.75.81 1.2 1.84 1.2 3.1 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.52 11.52 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.1A10.8 10.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.9M6.4 7.6A16.6 16.6 0 0 0 2.5 12s3.5 6 9.5 6c1.2 0 2.3-.2 3.3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
@@ -388,6 +389,26 @@ function showToast(message) {
   }, 2800);
 }
 
+function surfaceAuthRedirectError() {
+  const params = new URLSearchParams(window.location.search);
+  const error = params.get("error");
+  if (!error) return;
+  const description = params.get("error_description") || "";
+  params.delete("error");
+  params.delete("error_description");
+  const query = params.toString();
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+
+  const message = error === "access_denied"
+    ? "已取消 GitHub 授权"
+    : error === "account_not_linked"
+      ? "这个邮箱已经注册过，请先用邮箱和密码登录"
+      : /email_not_found|email_is_missing/i.test(`${error} ${description}`)
+        ? "GitHub 没有返回可用邮箱，请检查 GitHub App 的邮箱权限"
+        : "GitHub 登录没有完成，请再试一次";
+  showToast(message);
+}
+
 /* ---------- Turnstile 容器（真实 / 本地模拟） ---------- */
 
 let turnstileScriptPromise = null;
@@ -657,6 +678,10 @@ function ensureModal() {
         <div class="tk-captcha" data-tk-auth-captcha></div>
         <button type="submit" class="tk-btn tk-btn-primary tk-submit" data-tk-submit><span data-tk-submit-label>登录</span></button>
       </form>
+      <div class="tk-social-login" data-tk-social-login hidden>
+        <div class="tk-divider"><span>或</span></div>
+        <button type="button" class="tk-btn tk-github-btn" data-tk-action="github-login"><span class="tk-github-icon">${ICONS.github}</span><span data-tk-github-label>使用 GitHub 登录</span></button>
+      </div>
       <p class="tk-modal-foot">不发送邮件验证码。登录状态由本站统一账号系统保存，仅用于登录与评论。</p>
     </div>`;
   document.body.appendChild(modal);
@@ -694,6 +719,8 @@ function updateModalModeUI() {
     eye.innerHTML = ICONS.eye;
     eye.setAttribute("aria-label", "显示密码");
   }
+  const social = modal.querySelector("[data-tk-social-login]");
+  if (social) social.hidden = !state.config?.githubEnabled;
 }
 
 function resetAuthCaptcha() {
@@ -806,6 +833,10 @@ function setAuthSubmitting(busy) {
     if (busy) label.textContent = state.modalMode === "register" ? "正在注册…" : "正在登录…";
     else label.textContent = state.modalMode === "register" ? "注册并登录" : "登录";
   }
+  const githubButton = modal.querySelector('[data-tk-action="github-login"]');
+  const githubLabel = modal.querySelector("[data-tk-github-label]");
+  if (githubButton) githubButton.disabled = busy;
+  if (githubLabel) githubLabel.textContent = busy ? "正在前往 GitHub…" : "使用 GitHub 登录";
   modal.querySelectorAll("input").forEach((input) => {
     input.disabled = busy;
   });
@@ -822,6 +853,10 @@ function onModalClick(event) {
     return;
   }
   const actionButton = event.target.closest("[data-tk-action]");
+  if (actionButton?.dataset.tkAction === "github-login") {
+    startGithubLogin();
+    return;
+  }
   if (actionButton?.dataset.tkAction === "toggle-password") {
     const modal = state.elements.modal;
     const password = modal.querySelector('input[name="password"]');
@@ -831,6 +866,39 @@ function onModalClick(event) {
     eye.innerHTML = show ? ICONS.eyeOff : ICONS.eye;
     eye.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
     password.focus();
+  }
+}
+
+async function startGithubLogin() {
+  if (state.authSubmitting) return;
+  if (!state.config?.githubEnabled) {
+    showFormError("GitHub 登录还没配置好，请先用邮箱登录");
+    return;
+  }
+
+  hideFormError();
+  state.authSubmitting = true;
+  setAuthSubmitting(true);
+  try {
+    const callbackURL = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+    const { response, data } = await apiFetch(`${state.authBase}/sign-in/social`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "github", callbackURL }),
+    });
+    const url = data?.url || data?.data?.url;
+    if (!response.ok || !url) {
+      const code = String(data?.code || data?.error?.code || "").toLowerCase();
+      if (code.includes("account_not_linked")) {
+        throw new Error("这个邮箱已经注册过，请先用邮箱和密码登录");
+      }
+      throw new Error(data?.message || "暂时无法发起 GitHub 登录，请稍后再试");
+    }
+    window.location.assign(url);
+  } catch (error) {
+    state.authSubmitting = false;
+    setAuthSubmitting(false);
+    showFormError(error?.message || "GitHub 登录暂时不可用，请稍后再试");
   }
 }
 
@@ -1870,6 +1938,7 @@ async function retryBootstrap() {
 
 async function bootstrap() {
   state.fatalError = null;
+  surfaceAuthRedirectError();
 
   // 先用上次的登录资料立即渲染，避免每次整页进入或 PJAX 都露出骨架屏。
   if (!state.authReady || !state.user) {

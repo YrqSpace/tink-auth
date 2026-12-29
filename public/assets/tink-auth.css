@@ -1350,6 +1350,59 @@ body.tk-no-scroll {
   border-radius: 999px;
 }
 
+.tk-social-login[hidden] {
+  display: none !important;
+}
+
+.tk-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 12px;
+  color: var(--tk-muted);
+  font-size: 0.76rem;
+  line-height: 1;
+}
+
+.tk-divider::before,
+.tk-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--tk-border);
+}
+
+.tk-github-btn {
+  width: 100%;
+  padding: 11px 18px;
+  color: var(--tk-text);
+  background: var(--tk-surface-2);
+  border: 1px solid var(--tk-border);
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.tk-github-btn:hover:not(:disabled) {
+  color: var(--tk-surface);
+  background: var(--tk-text);
+  border-color: var(--tk-text);
+  transform: translateY(-1px);
+}
+
+.tk-github-icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.tk-github-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .tk-modal-foot {
   margin: 15px 0 0;
   text-align: center;

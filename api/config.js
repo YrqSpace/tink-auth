@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "../lib/origins.js";
+import { getGithubConfig } from "../lib/github.js";
 import { applyCors, finishPreflight, sendJson } from "../lib/http.js";
 import { getTurnstileConfig } from "../lib/turnstile.js";
 
@@ -14,11 +15,13 @@ export default function handler(req, res) {
   }
 
   const turnstile = getTurnstileConfig();
+  const github = getGithubConfig();
   sendJson(res, 200, {
     ok: true,
     authBase: `${getApiBaseUrl()}/api/auth`,
     turnstileSiteKey: turnstile.siteKey,
     // 只有本地开发服务器会返回 true，前端据此跳过 Cloudflare 脚本
     turnstileMock: turnstile.mock,
+    githubEnabled: github.enabled,
   });
 }
