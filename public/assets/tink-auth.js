@@ -494,6 +494,11 @@ class CaptchaBox {
             console.warn("[capcat] captcha error", detail.code, detail.message);
             if (detail.category === "config") this.showError("人机验证配置有误，请稍后再试");
             else if (detail.code === "rate_limited") this.showError("操作太频繁了，稍等一会儿再试");
+            else if (detail.code === "instr_blocked" || detail.category === "environment") {
+              this.showError("浏览器环境校验未通过，请点重试；不行换 Chrome、Edge 或 Safari，并临时关闭隐私/指纹类扩展");
+            } else if (detail.code === "datacenter_blocked" || detail.category === "network") {
+              this.showError("当前网络无法完成验证，请关闭 VPN 或代理后重试");
+            }
             else this.showError("人机验证出了点问题，请重试");
           });
           holder.appendChild(widget);
