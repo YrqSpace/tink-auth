@@ -409,43 +409,43 @@ function surfaceAuthRedirectError() {
   showToast(message);
 }
 
-/* ---------- Turnstile 容器（真实 / 本地模拟） ---------- */
+/* ---------- Capcat 人机验证（真实 / 本地模拟） ---------- */
 
-let turnstileScriptPromise = null;
+let capcatScriptPromise = null;
 
-function loadTurnstileScript() {
-  if (window.turnstile) return Promise.resolve(window.turnstile);
-  if (!turnstileScriptPromise) {
-    turnstileScriptPromise = new Promise((resolve, reject) => {
+function loadCapcatScript() {
+  if (customElements.get("cap-widget")) return Promise.resolve();
+  if (!capcatScriptPromise) {
+    capcatScriptPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.src = "https://capcat.ai/widget/cap.js";
       script.async = true;
-      script.defer = true;
       script.onload = () => {
-        if (window.turnstile) resolve(window.turnstile);
+        if (customElements.get("cap-widget")) resolve();
         else {
-          turnstileScriptPromise = null;
-          reject(new Error("turnstile missing"));
+          capcatScriptPromise = null;
+          reject(new Error("capcat widget missing"));
         }
       };
       script.onerror = () => {
-        turnstileScriptPromise = null;
+        capcatScriptPromise = null;
         reject(new Error("script load failed"));
       };
       document.head.appendChild(script);
     });
   }
-  return turnstileScriptPromise;
+  return capcatScriptPromise;
 }
 
 class CaptchaBox {
-  constructor(container, { siteKey, mock, onToken }) {
+  constructor(container, { siteKey, endpoint, mock, onToken }) {
     this.container = container;
     this.siteKey = siteKey;
+    this.endpoint = endpoint || "";
     this.mock = Boolean(mock);
     this.onToken = onToken || (() => {});
     this.token = null;
-    this.widgetId = null;
+    this.widget = null;
     this.destroyed = false;
     this.verifying = false;
     this.mockTimer = null;
@@ -455,40 +455,49 @@ class CaptchaBox {
   render() {
     if (this.destroyed) return;
     this.container.innerHTML = "";
+    this.widget = null;
+    this.token = null;
     if (this.mock) {
       this.renderMock();
       return;
     }
     if (!this.siteKey) {
-      this.showError("站点还没有配置 Turnstile Site Key");
+      this.showError("站点还没有配置 Capcat Site Key");
       return;
     }
     const holder = document.createElement("div");
     holder.className = "tk-captcha-real";
     this.container.appendChild(holder);
-    loadTurnstileScript()
-      .then((turnstile) => {
+    loadCapcatScript()
+      .then(() => {
         if (this.destroyed) return;
         try {
-          this.widgetId = turnstile.render(holder, {
-            sitekey: this.siteKey,
-            language: "zh-cn",
-            theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-            callback: (token) => {
-              this.token = token;
-              this.onToken(token);
-            },
-            "expired-callback": () => {
-              this.token = null;
-              this.onToken(null);
-            },
-            "error-callback": () => {
-              this.token = null;
-              this.onToken(null);
-              this.showError("人机验证出了点问题，请重试");
-              return true;
-            },
+          const widget = document.createElement("cap-widget");
+          widget.setAttribute(
+            "data-cap-api-endpoint",
+            this.endpoint || `https://api.capcat.ai/${encodeURIComponent(this.siteKey)}/`,
+          );
+          widget.setAttribute("data-cap-theme", "auto");
+          widget.addEventListener("solve", (event) => {
+            const token = event.detail?.token || null;
+            this.token = token;
+            this.onToken(token);
           });
+          widget.addEventListener("reset", () => {
+            this.token = null;
+            this.onToken(null);
+          });
+          widget.addEventListener("error", (event) => {
+            this.token = null;
+            this.onToken(null);
+            const detail = event.detail || {};
+            console.warn("[capcat] captcha error", detail.code, detail.message);
+            if (detail.category === "config") this.showError("人机验证配置有误，请稍后再试");
+            else if (detail.code === "rate_limited") this.showError("操作太频繁了，稍等一会儿再试");
+            else this.showError("人机验证出了点问题，请重试");
+          });
+          holder.appendChild(widget);
+          this.widget = widget;
         } catch {
           this.showError("人机验证加载失败，请重试");
         }
@@ -520,7 +529,7 @@ class CaptchaBox {
         <button type="button" class="tk-captcha-mock-main">
           <span class="tk-captcha-check"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
           <span class="tk-captcha-label">我是人类</span>
-          <span class="tk-captcha-brand">CLOUDFLARE<small>Turnstile · 本地模拟</small></span>
+          <span class="tk-captcha-brand">CAPCAT<small>Capcat · 本地模拟</small></span>
         </button>
         <div class="tk-captcha-mock-foot"><span>本地预览，不联网</span><span>点击即可通过</span></div>
       </div>`;
@@ -554,26 +563,21 @@ class CaptchaBox {
       this.render();
       return;
     }
-    if (this.widgetId !== null && window.turnstile) {
+    if (this.widget && typeof this.widget.reset === "function") {
       try {
-        window.turnstile.reset(this.widgetId);
+        this.widget.reset();
+        return;
       } catch {
         // ignore
       }
     }
+    this.render();
   }
 
   destroy() {
     this.destroyed = true;
     clearTimeout(this.mockTimer);
-    if (this.widgetId !== null && window.turnstile) {
-      try {
-        window.turnstile.remove(this.widgetId);
-      } catch {
-        // ignore
-      }
-    }
-    this.widgetId = null;
+    this.widget = null;
     this.token = null;
     this.container.innerHTML = "";
   }
@@ -734,8 +738,9 @@ function resetAuthCaptcha() {
   if (box) {
     box.innerHTML = "";
     state.authCaptcha = new CaptchaBox(box, {
-      siteKey: state.config?.turnstileSiteKey || "",
-      mock: state.config?.turnstileMock,
+      siteKey: state.config?.capcatAuthSiteKey || "",
+      endpoint: state.config?.capcatAuthEndpoint || "",
+      mock: state.config?.capcatMock,
       onToken: () => {},
     });
   }
@@ -875,6 +880,11 @@ async function startGithubLogin() {
     showFormError("GitHub 登录还没配置好，请先用邮箱登录");
     return;
   }
+  const captcha = state.authCaptcha;
+  if (!captcha || !captcha.token) {
+    showFormError(state.config?.capcatMock ? "请先点击上方的人机验证" : "请先完成上方的人机验证");
+    return;
+  }
 
   hideFormError();
   state.authSubmitting = true;
@@ -883,7 +893,7 @@ async function startGithubLogin() {
     const callbackURL = `${window.location.origin}${window.location.pathname}${window.location.search}`;
     const { response, data } = await apiFetch(`${state.authBase}/sign-in/social`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-captcha-response": captcha.token },
       body: JSON.stringify({ provider: "github", callbackURL }),
     });
     const url = data?.url || data?.data?.url;
@@ -898,6 +908,7 @@ async function startGithubLogin() {
   } catch (error) {
     state.authSubmitting = false;
     setAuthSubmitting(false);
+    state.authCaptcha?.reset();
     showFormError(error?.message || "GitHub 登录暂时不可用，请稍后再试");
   }
 }
@@ -944,7 +955,7 @@ async function onAuthSubmit(event) {
 
   const captcha = state.authCaptcha;
   if (!captcha || !captcha.token) {
-    showFormError(state.config?.turnstileMock ? "请先点击上方的人机验证" : "请先完成上方的人机验证");
+    showFormError(state.config?.capcatMock ? "请先点击上方的人机验证" : "请先完成上方的人机验证");
     return;
   }
 
@@ -1347,12 +1358,13 @@ function renderEditor() {
     </div>
     <div class="tk-emoji-panel" data-tk-emoji-panel hidden></div>
     <div class="tk-inline-error" data-tk-comment-error role="alert" hidden></div>
-    <div class="tk-comment-captcha" data-tk-comment-captcha hidden></div>
+    <div class="tk-comment-captcha" data-tk-comment-captcha></div>
   </div>`;
 
   const textarea = container.querySelector("[data-tk-draft]");
   textarea.value = state.draft;
   updateCounter();
+  mountCommentCaptcha();
 }
 
 function updateCounter() {
@@ -1688,7 +1700,7 @@ function hideCommentCaptcha() {
   state.captchaPending = false;
 }
 
-function showCommentCaptcha() {
+function mountCommentCaptcha() {
   if (!state.elements.comments || !state.config) return;
   const wrapper = state.elements.comments.querySelector("[data-tk-comment-captcha]");
   if (!wrapper) return;
@@ -1696,19 +1708,16 @@ function showCommentCaptcha() {
     state.commentCaptcha.destroy();
     state.commentCaptcha = null;
   }
-  state.captchaPending = true;
   wrapper.hidden = false;
-  wrapper.innerHTML = `<p class="tk-captcha-hint">这次评论触发了风控，完成人机验证后会自动发表。</p><div data-tk-comment-captcha-box></div>`;
+  wrapper.innerHTML = `<p class="tk-captcha-hint">发送前点一下完成人机验证，验证通过后再点「发表评论」。</p><div data-tk-comment-captcha-box></div>`;
   const box = wrapper.querySelector("[data-tk-comment-captcha-box]");
   state.commentCaptcha = new CaptchaBox(box, {
-    siteKey: state.config.turnstileSiteKey,
-    mock: state.config.turnstileMock,
+    siteKey: state.config.capcatCommentSiteKey,
+    endpoint: state.config.capcatCommentEndpoint,
+    mock: state.config.capcatMock,
     onToken: (token) => {
-      if (token) submitComment(token);
+      if (token) hideCommentError();
     },
-  });
-  requestAnimationFrame(() => {
-    wrapper.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
   });
 }
 
@@ -1722,11 +1731,12 @@ async function submitComment(captchaToken) {
     openAuthModal("login");
     return;
   }
-  if (!captchaToken && state.captchaPending) {
+  const captcha = captchaToken || state.commentCaptcha?.token || "";
+  if (!captcha) {
+    showCommentError(state.config?.capcatMock ? "请先点击上方的人机验证" : "请先完成上方的人机验证");
     state.elements.comments
       .querySelector("[data-tk-comment-captcha]")
       ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest" });
-    showToast("请先完成上方的人机验证");
     return;
   }
 
@@ -1748,7 +1758,7 @@ async function submitComment(captchaToken) {
 
   try {
     const headers = { "Content-Type": "application/json" };
-    if (captchaToken) headers["x-captcha-response"] = captchaToken;
+    headers["x-captcha-response"] = captcha;
     const replyTo = state.replyTo && state.comments.some((item) => item.id === state.replyTo.id) ? state.replyTo : null;
     const { response, data } = await apiFetch(state.commentsBase, {
       method: "POST",
@@ -1761,7 +1771,8 @@ async function submitComment(captchaToken) {
       if (code === "CAPTCHA_REQUIRED") {
         state.submitting = false;
         setCommentBusy(false);
-        showCommentCaptcha();
+        state.commentCaptcha?.reset();
+        showCommentError("请先完成上方的人机验证");
         return;
       }
       if (code === "CAPTCHA_FAILED") {

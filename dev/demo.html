@@ -92,7 +92,7 @@
 
             <h2 id="how">登录一次，全站通用</h2>
             <p>账号服务挂在 <code>api.tink.kz.ci</code>，登录态 Cookie 的作用域是 <code>.tink.kz.ci</code>。也就是说，在博客页面上登录之后，请求评论接口会自动带上同一个 Cookie，服务端不用再问一遍“你是谁”。退出登录也是同一个地方，退一次，全站都退干净。</p>
-            <p>注册和登录都强制过 Cloudflare Turnstile，不折腾邮箱验证码。密码由 Better Auth 负责哈希和校验，数据库里不存明文。</p>
+            <p>注册和登录都强制过 Capcat 人机验证，不折腾邮箱验证码。密码由 Better Auth 负责哈希和校验，数据库里不存明文。</p>
 
             <h2 id="risk">评论为什么还要风控</h2>
             <p>发评论默认不需要验证码，登录后直接发就行。只有命中下面几种情况，才会单独弹一次人机验证：<strong>短时间发得太频繁、刚注册的新号、同一 IP 连续刷、重复内容、链接太多或者文案像广告</strong>。</p>
@@ -132,7 +132,7 @@
 
           <div class="side-card hint-card">
             <span class="hint-badge">本地预览模式</span>
-            <p>现在跑的是本地 PGlite 和模拟 Turnstile，不联网、不花钱，也不会写入你的 Neon 数据库。</p>
+            <p>现在跑的是本地 PGlite 和模拟 Capcat，不联网、不花钱，也不会写入你的 Neon 数据库。</p>
           </div>
         </aside>
       </div>

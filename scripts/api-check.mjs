@@ -1,4 +1,4 @@
-// 接口集成自检：需要先 npm run dev（本地 PGlite + 模拟 Turnstile）。
+// 接口集成自检：需要先 npm run dev（本地 PGlite + 模拟 Capcat）。
 // 用法：npm run test:api
 import pg from "pg";
 
@@ -59,11 +59,11 @@ async function req(path, { method = "GET", body, headers = {}, jar } = {}) {
 }
 
 async function postComment(jar, content, extra = {}) {
-  const { headers = {}, ...rest } = extra;
+  const { headers = {}, captcha: withCaptcha = true, ...rest } = extra;
   return req("/api/comments", {
     method: "POST",
     jar,
-    headers: { Origin: base, ...headers },
+    headers: { Origin: base, ...(withCaptcha ? captcha : {}), ...headers },
     body: { page, content, ...rest },
   });
 }
@@ -86,7 +86,7 @@ try {
     headers: { Origin: base },
     body: { name: "接口测试A", email: emailA, password },
   });
-  ok(r.status === 400 && r.data.code === "MISSING_RESPONSE", "注册不带 Turnstile 被拦截（MISSING_RESPONSE）");
+  ok(r.status === 400 && r.data.code === "MISSING_RESPONSE", "注册不带 Capcat 被拦截（MISSING_RESPONSE）");
 
   r = await req("/api/auth/sign-up/email", {
     method: "POST",
@@ -159,7 +159,7 @@ try {
   });
   ok(r.status === 403 && r.data.code === "ORIGIN_NOT_ALLOWED", "非白名单来源写操作被拒绝（CSRF 防护）");
 
-  r = await postComment(jarA, "新账号第一条评论");
+  r = await postComment(jarA, "新账号第一条评论", { captcha: false });
   ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "新账号发评论触发 CAPTCHA_REQUIRED");
 
   r = await postComment(jarA, "新账号第一条评论", { headers: captcha });
@@ -168,7 +168,7 @@ try {
   ok(firstComment.page === normalizedPage && firstComment.isOwn === true, "page 去掉末尾斜杠并标记 isOwn");
   ok(typeof firstComment.author.name === "string" && firstComment.author.name === "接口测试A", "评论带作者昵称");
 
-  console.log("\n[评论：老账号默认免验证，命中规则才验证]");
+  console.log("\n[评论：每次发送都要点一下 Capcat 验证]");
 
   db = new pg.Pool({
     connectionString: `postgresql://postgres@127.0.0.1:${pgPort}/postgres`,
@@ -179,31 +179,31 @@ try {
     db.query("UPDATE comments SET created_at = NOW() - INTERVAL '20 minutes' WHERE page = $1", [normalizedPage]);
   await ageComments();
 
-  r = await postComment(jarA, "老账号的普通评论，不需要验证");
-  ok(r.status === 201 && r.data.captchaVerified === false, "老账号普通评论直接发布，captchaVerified=false");
+  r = await postComment(jarA, "老账号的普通评论，也要点一下验证");
+  ok(r.status === 201 && r.data.captchaVerified === true, "老账号带验证 token 正常发布，captchaVerified=true");
   const normalComment = r.data.comment;
 
   await ageComments();
-  // 账号仍是“老账号”，只把评论时间调旧，单独验证链接规则
-  r = await postComment(jarA, "推荐 https://example.com 和 https://example.org 两个网站");
+  // 即使内容命中风控规则，没有 token 也一律拒绝
+  r = await postComment(jarA, "推荐 https://example.com 和 https://example.org 两个网站", { captcha: false });
   ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "两个链接触发 CAPTCHA_REQUIRED");
   r = await postComment(jarA, "推荐 https://example.com 和 https://example.org 两个网站", { headers: captcha });
   ok(r.status === 201 && r.data.captchaVerified === true, "链接评论验证后正常发布");
 
   await ageComments();
   r = await postComment(jarA, "重复内容测试");
-  ok(r.status === 201 && r.data.captchaVerified === false, "首次发送某内容不需要验证");
-  r = await postComment(jarA, "重复内容测试");
+  ok(r.status === 201 && r.data.captchaVerified === true, "首次发送某内容带验证正常发布");
+  r = await postComment(jarA, "重复内容测试", { captcha: false });
   ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "十分钟内重复内容触发 CAPTCHA_REQUIRED");
   r = await postComment(jarA, "重复内容测试", { headers: captcha });
   ok(r.status === 201 && r.data.captchaVerified === true, "重复内容验证后正常发布");
 
   await ageComments();
   r = await postComment(jarA, "频率测试 1");
-  ok(r.status === 201 && r.data.captchaVerified === false, "一分钟内第 1 条免验证");
+  ok(r.status === 201 && r.data.captchaVerified === true, "一分钟内第 1 条带验证发布");
   r = await postComment(jarA, "频率测试 2");
-  ok(r.status === 201 && r.data.captchaVerified === false, "一分钟内第 2 条免验证");
-  r = await postComment(jarA, "频率测试 3");
+  ok(r.status === 201 && r.data.captchaVerified === true, "一分钟内第 2 条带验证发布");
+  r = await postComment(jarA, "频率测试 3", { captcha: false });
   ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "一分钟内第 3 条触发 CAPTCHA_REQUIRED");
   r = await postComment(jarA, "频率测试 3", { headers: captcha });
   ok(r.status === 201 && r.data.captchaVerified === true, "频率风控验证后正常发布");
@@ -279,7 +279,7 @@ try {
     headers: { Origin: base },
     body: { email: emailA, password },
   });
-  ok(r.status === 400 && r.data.code === "MISSING_RESPONSE", "登录不带 Turnstile 被拦截");
+  ok(r.status === 400 && r.data.code === "MISSING_RESPONSE", "登录不带 Capcat 被拦截");
 
   r = await req("/api/auth/sign-in/email", {
     method: "POST",
@@ -302,7 +302,16 @@ try {
   ok(r.data.items.some((item) => item.id === firstComment.id && item.isOwn === true), "重新登录后评论归属仍是本人");
 
   r = await req("/api/config");
-  ok(r.status === 200 && r.data.ok && r.data.turnstileMock === true && r.data.turnstileSiteKey, "公开配置接口返回本地模拟参数");
+  ok(
+    r.status === 200 &&
+      r.data.ok &&
+      r.data.capcatMock === true &&
+      r.data.capcatAuthSiteKey &&
+      r.data.capcatCommentSiteKey &&
+      r.data.capcatAuthEndpoint &&
+      r.data.capcatCommentEndpoint,
+    "公开配置接口返回 Capcat 本地模拟参数",
+  );
 
   console.log(`\n全部通过：${passed} 项接口检查`);
 } catch (error) {

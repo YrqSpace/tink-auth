@@ -1,4 +1,4 @@
-// 管理后台接口集成自检：需要先 npm run dev（本地 PGlite + 模拟 Turnstile）。
+// 管理后台接口集成自检：需要先 npm run dev（本地 PGlite + 模拟 Capcat）。
 // 用法：npm run test:admin
 import pg from "pg";
 
@@ -102,12 +102,12 @@ try {
   // 普通用户 B 发主楼 + 回复，用于管理操作（不破坏迁移评论）
   const page = `/p/admin-check-${stamp}/`;
   r = await req("/api/comments", { method: "POST", jar: jarUser, headers: adminOrigin, body: { page, content: "管理员测试主楼 **原始内容**" } });
-  ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "新用户发主楼触发风控");
+  ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "发主楼不带验证 token 被拒绝");
   r = await req("/api/comments", { method: "POST", jar: jarUser, headers: { ...adminOrigin, ...captcha }, body: { page, content: "管理员测试主楼 **原始内容**" } });
   ok(r.status === 201, "新用户带验证码发主楼成功");
   const parent = r.data.comment;
   r = await req("/api/comments", { method: "POST", jar: jarUser, headers: adminOrigin, body: { page, content: "待级联删除的回复", parentId: parent.id } });
-  ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "回复同样触发风控");
+  ok(r.status === 403 && r.data.code === "CAPTCHA_REQUIRED", "回复不带验证 token 同样被拒绝");
   r = await req("/api/comments", { method: "POST", jar: jarUser, headers: { ...adminOrigin, ...captcha }, body: { page, content: "待级联删除的回复", parentId: parent.id } });
   ok(r.status === 201, "回复成功");
   const reply = r.data.comment;

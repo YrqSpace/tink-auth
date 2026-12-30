@@ -12,11 +12,11 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel +
 - **统一账号**：邮箱 + 密码注册 / 登录 / 退出 / 获取当前用户，基于 Better Auth 1.7.32。
 - **共享登录态**：Cookie 为 `HttpOnly`、`SameSite=Lax`、生产环境 `Secure`，作用域 `.tink.kz.ci`，`api.tink.kz.ci` 写入后，`tink.kz.ci` 以及以后任何 `*.tink.kz.ci` 服务都能用。
 - **人机验证**：
-  - 注册、登录 **每次都验证**（Cloudflare Turnstile，Better Auth 官方 captcha 插件）。
-  - 发表评论 **默认不验证**，只有风控命中时才要求验证。
+- 注册、登录 **每次都验证**（Capcat 托管人机验证；登录/注册用配置了图形题的站点）。
+- 发表评论 **每次都点一下验证**（Capcat 普通站点，只点复选框，不出图形题）。
 - **自建评论区**：按页面 slug 读取、发表、回复（只支持两层：主楼 + 回复）、删除自己的评论（删主楼会级联删除回复）。登录用户的名字 / 头像来自统一账号。
-- **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符，命中任意一条就弹一次 Turnstile；验证通过照常发布，不直接封禁。
-- **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Turnstile，不碰 Neon，也不需要任何 key，就能把注册、登录、评论、风控完整跑一遍。
+- **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符仍会统计原因，但验证改为每次评论都必须先完成 Capcat 点击验证。
+- **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Capcat，不碰 Neon，也不需要任何 key，就能把注册、登录、评论完整跑一遍。
 - **B 站表情包**：评论输入框自带表情面板，使用 Waline 同款 `bmoji`（小黄脸）和 `bilibili`（大表情）原图，图片已本地化到 `public/emoji/waline/`，不依赖 unpkg。
 - **Waline 迁移脚本**：`scripts/import-waline.mjs` 可把 Waline 导出的 JSON 迁成 legacy 用户 + 评论，按 Hugo 的 aliases 把旧链接映射到新 slug，保留回复关系和原来的表情图片。
 - **线上状态页**：`public/index.html` 是一张极简状态页，主文案 `TinkerLog'Auth服务上班ing`，部署在 Vercel 根路径。
@@ -40,15 +40,15 @@ npm run dev
 打开 <http://localhost:3000> 可以看线上同款状态页；本地演示页在 <http://localhost:3000/__demo>。
 
 - 数据库：`.data/pglite`（本地文件），删掉 `.data` 再启动就是空库。
-- Turnstile：本地是模拟组件，点一下「我是人类」即可，不联网、不用 key。
+- Capcat：本地是模拟组件，点一下「我是人类」即可，不联网、不用 key。
 - 端口被占用可以换：`$env:PORT=3100; npm run dev`（数据库内部端口会自动往后找）。
-- 生产环境不会走模拟：`NODE_ENV=production` 或 `VERCEL=1` 时强制使用真实 Turnstile 和 `DATABASE_URL`。
+- 生产环境不会走模拟：`NODE_ENV=production` 或 `VERCEL=1` 时强制使用真实 Capcat 和 `DATABASE_URL`。
 
 ### 可以试的流程
 
 1. 右上角「登录」→ 切到「注册」→ 填昵称、任意邮箱格式、至少 8 位密码 → 点模拟验证码 → 注册并登录。
-2. 发一条评论：新账号会立刻命中风控（`new_account`），评论框下面出现模拟验证码，点一下自动发表。
-3. 再发几条 / 十分钟内发重复内容 / 一条评论带两个链接，都会再次触发风控。
+2. 发一条评论：评论框下面常驻模拟验证码，先点一下验证，再点「发表评论」即可。
+3. 每次评论都要重新点一次验证；验证 token 一次性有效。
 4. 主楼评论可以「回复」，自己的评论下面有「删除」。
 5. 退出后按钮回到「登录」，重新登录后之前的评论重新显示「我」和「删除」。
 6. 右上角月亮 / 太阳切换深色模式。
@@ -62,7 +62,7 @@ npm run test:ui   # 无头浏览器点一遍完整流程（需要 dev 正在运�
 npm run test:cors # 浏览器实测 http://localhost:1313 → http://localhost:3000 跨源登录与评论
 ```
 
-`test:api` 会把测试账号的评论时间改旧到 20 分钟前，用来单独验证“老账号默认免验证”和各条风控规则；只操作本地 PGlite。
+`test:api` 会把测试账号的评论时间改旧到 20 分钟前，用来验证每次评论都必须带 Capcat token，以及缺少 token 时风控与验证码拦截仍然生效；只操作本地 PGlite。
 `test:ui` 用 `playwright-core` 驱动本机已安装的 Brave / Chrome，测试数据、截图都在 `.preview/`，可随时删除。
 `test:cors` 会在 1313 端口临时起一个把 `apiBase` 指向 `http://localhost:3000` 的演示页，模拟博客在 `tink.kz.ci`、账号接口在 `api.tink.kz.ci` 的跨子域场景；跑之前确保 1313 没被占用。
 `npm run test:admin` 会自检管理后台接口（权限、评论编辑/删除、用户封禁/解封），需要本地 `npm run dev` 正在运行。
@@ -133,14 +133,16 @@ git push -u origin main
 
 ### 第 3 步：Vercel 环境变量
 
-在 Vercel 项目 → Settings → Environment Variables 填这些（Production 至少填前六项）：
+在 Vercel 项目 → Settings → Environment Variables 填这些（Production 至少填所有标为「是」的项）：
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
 | `DATABASE_URL` | 是 | Neon 的 Pooled connection string |
 | `SESSION_SECRET` | 是 | 至少 32 个字符的随机串，用来签会话；也用来派生评论 IP 的 HMAC 哈希。换掉它会让所有人退出登录、旧 IP 哈希全部失效（不影响评论内容） |
-| `TURNSTILE_SITE_KEY` | 是 | Cloudflare Turnstile 站点 Site Key |
-| `TURNSTILE_SECRET_KEY` | 是 | Cloudflare Turnstile Secret Key |
+| `CAPCAT_AUTH_SITE_KEY` | 是 | Capcat 登录/注册站点 Site Key（图形题站点） |
+| `CAPCAT_AUTH_SECRET` | 是 | Capcat 登录/注册站点 Secret |
+| `CAPCAT_COMMENT_SITE_KEY` | 是 | Capcat 评论站点 Site Key（只点击站点） |
+| `CAPCAT_COMMENT_SECRET` | 是 | Capcat 评论站点 Secret |
 | `BETTER_AUTH_URL` | 是 | `https://api.tink.kz.ci`（不要带 `/api/auth`） |
 | `SITE_URL` | 是 | `https://tink.kz.ci` |
 | `COOKIE_DOMAIN` | 否 | 默认在 `*.tink.kz.ci` 上自动取 `.tink.kz.ci`；换域名时再显式指定 |
@@ -165,20 +167,18 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 3. Worker → **设置 → 域和路由 → 添加 → 自定义域**，填 `api.tink.kz.ci`，让 Cloudflare 自动接管 DNS 与证书；如果已有一条 `api` 的 CNAME 指向 Vercel，按提示删除/替换它（Worker 不需要那条 CNAME 指向 Vercel）。
 4. 等证书生效后测试：
 
-   - `https://api.tink.kz.ci/api/config` 返回包含 `turnstileSiteKey` 和 `authBase: "https://api.tink.kz.ci/api/auth"` 的 JSON；
+   - `https://api.tink.kz.ci/api/config` 返回包含 `capcatAuthSiteKey`、`capcatCommentSiteKey` 和 `authBase: "https://api.tink.kz.ci/api/auth"` 的 JSON；
    - `https://api.tink.kz.ci/` 返回状态页 `TinkerLog'Auth服务上班ing`。
 
-### 第 5 步：Cloudflare Turnstile
+### 第 5 步：Capcat 人机验证
 
-Cloudflare 控制台 → Turnstile → Add a site：
+打开 [console.capcat.ai/cn](https://console.capcat.ai/cn)，邮箱注册后建两个站点：
 
-- Domain 填 `tink.kz.ci`（验证码组件运行在博客页面上；`api.tink.kz.ci` 只是后台校验，不需要单独加）。
-- Widget 模式选 Managed 即可。
-- 建好后把 **Site Key** 和 **Secret Key** 填进 Vercel 环境变量。
+- `TinkAuth-Auth`：登录/注册用，期望在站点设置里启用图形验证（若控制台暂无该开关，则当前只能走默认点击验证）。
+- `TinkAuth-Comments`：评论用，保持默认点击验证，不启用图形题。
+- 两个站点都绑定 `tink.kz.ci` 和 `http://localhost:*`，把两套 `Site Key` / `secret` 填到 Vercel 对应的四个 `CAPCAT_*` 环境变量。
 
-后端 `lib/turnstile.js` 在 Vercel 上固定请求 `https://challenges.cloudflare.com/turnstile/v0/siteverify`，本地开发服务器才会把校验指到本地 mock。
-
-> ⚠️ 注意：这台电脑直连 `challenges.cloudflare.com` 目前会失败（和之前 jsdelivr 的情况类似）。本地预览不受影响（用的模拟组件），但**上线后请用一台能访问 Cloudflare 的访客网络实际打开博客测一次登录**。如果访客打不开验证码脚本，登录会卡在「人机验证加载失败」，到时候需要换验证码服务，或者给 Turnstile 想别的接入方式。
+后端 `lib/capcat.js` 会向 `https://api.capcat.ai/<siteKey>/siteverify` 校验 token；本地开发服务器用 `/__dev/capcat/siteverify` 模拟。
 
 ### 第 6 步：验收清单
 
@@ -218,9 +218,9 @@ Cloudflare 控制台 → Turnstile → Add a site：
 
 `tink-auth-init.js` 会自动：
 
-- 调 `GET {apiBase}/api/config` 取 Turnstile Site Key 和是否为本地模拟；
+- 调 `GET {apiBase}/api/config` 取 Capcat 登录/评论站点配置和是否为本地模拟；
 - 调 `GET {apiBase}/api/auth/get-session`（带 cookie）判断登录态；
-- 维护登录 / 注册弹窗、评论列表、回复、删除、风控触发后的二次 Turnstile。
+- 维护登录 / 注册弹窗、评论列表、回复、删除，以及登录注册与每次评论的 Capcat 验证。
 - 处理 `pjax:complete`，Swup 跳转或后退后重新挂载登录区和评论区。
 
 新版 Solitude 主题已经按这个方式接好：`themes/solitude/layouts/_partials/header.html` 放了 `[data-tink-auth-user]`，`comments.html` 增加了 `tink` 评论组件分支，`hugo.yaml` 里 `params.solitude.comment.use: tink` 并设置 `commentBarrage: false`（关闭主题自带的弹幕按钮，TinkAuth 不使用那个弹幕），`assets/css/custom.css` 末尾有少量适配样式。
@@ -268,14 +268,14 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/config` | 公开配置：`turnstileSiteKey`、`turnstileMock`、`authBase` |
+| GET | `/api/config` | 公开配置：`capcatAuthSiteKey`、`capcatAuthEndpoint`、`capcatCommentSiteKey`、`capcatCommentEndpoint`、`capcatMock`、`authBase` |
 | GET / PATCH | `/api/profile` | 获取 / 修改当前登录用户的昵称和头像（`name`、`image`） |
 | POST | `/api/auth/sign-up/email` | 注册，body `{name,email,password}`，header `x-captcha-response`，成功自动登录 |
 | POST | `/api/auth/sign-in/email` | 登录，body `{email,password}`，header `x-captcha-response` |
 | POST | `/api/auth/sign-out` | 退出登录 |
 | GET | `/api/auth/get-session` | 当前会话，未登录返回 `null` |
 | GET | `/api/comments?page=/p/xxx` | 某页面的评论列表（按时间正序），带 cookie 时会标记 `isOwn` |
-| POST | `/api/comments` | 发评论 / 回复，body `{page, content, parentId?}`；命中风控时需要 `x-captcha-response` |
+| POST | `/api/comments` | 发评论 / 回复，body `{page, content, parentId?}`；必须带 `x-captcha-response` |
 | DELETE | `/api/comments/:id` | 删除自己的评论 |
 
 `/api/auth/*` 其它 Better Auth 自带端点（如 `/api/auth/ok`）同样可用，详见 Better Auth 文档。
@@ -285,7 +285,7 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 | code | HTTP | 含义 |
 | --- | --- | --- |
 | `UNAUTHORIZED` | 401 | 未登录或会话失效 |
-| `CAPTCHA_REQUIRED` | 403 | 命中风控，需要完成 Turnstile 后带 `x-captcha-response` 重试 |
+| `CAPTCHA_REQUIRED` | 403 | 没有带 token，或发评论前没点 Capcat 验证 |
 | `CAPTCHA_FAILED` | 403 | token 校验不通过（过期 / 重复使用 / 伪造），前端会重置验证码 |
 | `CAPTCHA_UNAVAILABLE` | 503 | 校验服务连不上，或生产环境没配 Secret |
 | `ORIGIN_NOT_ALLOWED` | 403 | 写操作的 Origin 不在白名单 |
@@ -296,7 +296,7 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 
 ### 评论风控规则（`lib/risk.js`）
 
-命中任意一条 → 本次提交需要 Turnstile；验证通过就正常发布。
+命中任意一条会被记录为风险原因；无论是否命中，发表评论都要先过 Capcat 点击验证。
 
 | 原因码 | 触发条件 |
 | --- | --- |
@@ -324,10 +324,10 @@ tink-auth/
 │   ├── comments/[id].js      # DELETE 删除
 │   └── config.js             # 公开配置
 ├── lib/
-│   ├── auth.js               # Better Auth 配置（pg + Turnstile 插件 + Cookie）
+│   ├── auth.js               # Better Auth 配置（pg + Capcat 校验 + Cookie）
 │   ├── comments.js           # 评论查询、风控统计、发表、删除
 │   ├── risk.js               # 风控纯函数
-│   ├── turnstile.js          # Turnstile 配置与服务端校验
+│   ├── capcat.js             # Capcat 配置与服务端校验
 │   ├── db.js                 # 共享 pg 连接池
 │   ├── http.js               # CORS、JSON、错误处理
 │   └── origins.js            # 地址 / 来源白名单
@@ -354,7 +354,7 @@ tink-auth/
 │   ├── ui-check.mjs          # npm run test:ui
 │   └── cross-origin-check.mjs # npm run test:cors
 ├── test/risk.test.mjs
-├── dev-server.mjs            # 本地预览服务器（PGlite + 模拟 Turnstile + /__demo）
+├── dev-server.mjs            # 本地预览服务器（PGlite + 模拟 Capcat + /__demo）
 ├── vercel.json
 ├── package.json
 └── .env.example
@@ -366,6 +366,6 @@ tink-auth/
 - 评论和注册登录的写操作都校验 Origin 白名单；Cookie 为 HttpOnly + SameSite=Lax，生产环境 Secure。
 - 没有邮箱验证：不需要发信，但也无法证明邮箱归属，所以暂时不要在这个账号体系上开放“凭邮箱找回密码”这类功能；以后要做再加邮件验证。
 - 评论删除是硬删除，删主楼会级联删回复；没有回收站 / 管理员后台。站长要删别人的评论目前只能进 Neon SQL Editor。
-- 生产环境未配置 `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` 时，账号接口会直接报配置错误，不会悄悄跳过验证码。
+- 生产环境未配置 `CAPCAT_AUTH_SITE_KEY` / `CAPCAT_AUTH_SECRET` 时，账号接口会直接报配置错误，不会悄悄跳过验证码；评论缺 token 或校验失败会被拒绝。
 - Better Auth 的内置限流是每实例内存级的，Serverless 多实例下不是严格全局限流；评论风控主要靠数据库统计。
 - 生产环境 `public/` 只有状态页、TinkAuth 组件文件和本地化的 B 站表情资源；仿博客文章页只在 `dev/` 下，由本地开发服务器通过 `/__demo` 提供，不会部署到 Vercel。旧 Waline 评论里已删除的广告占位、spam 和点赞/置顶/个人网址不迁移，原始导出 JSON 请自行保留备份。

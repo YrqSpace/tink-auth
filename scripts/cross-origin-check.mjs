@@ -121,11 +121,12 @@ try {
 
   const text = `跨域评论（${stamp}）：localhost:1313 的页面写进 localhost:3000 的评论区。`;
   await page.fill("[data-tk-draft]", text);
-  await page.click('[data-tk-action="submit-comment"]');
   await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock-main");
   await page.click("[data-tk-comment-captcha] .tk-captcha-mock-main");
+  await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock.is-verified");
+  await page.click('[data-tk-action="submit-comment"]');
   await page.locator(".tk-thread").filter({ hasText: text }).first().waitFor();
-  console.log("跨域发评论 OK（风控验证后自动发表）");
+  console.log("跨域发评论 OK（点击 Capcat 验证后发表）");
 
   await page.screenshot({ path: join(outDir, "08-cross-origin.png"), fullPage: true });
 

@@ -1,4 +1,4 @@
-// 本地预览服务器：不用 Neon、不用 Cloudflare，也能把注册/登录/评论完整跑一遍。
+// 本地预览服务器：不用 Neon、不用 Capcat，也能把注册/登录/评论完整跑一遍。
 // 用法：npm run dev  →  http://localhost:3000
 // 数据存在 .data/pglite（本地文件数据库，删掉即重置）；生产环境请用 Vercel + Neon。
 import { createServer } from "node:http";
@@ -19,10 +19,11 @@ const dataDir = join(root, ".data", "pglite");
 // 必须在 import lib/auth.js 和各个 API handler 之前把环境变量定好
 process.env.NODE_ENV = "development";
 process.env.PORT = String(port);
-process.env.TURNSTILE_MOCK = "1";
-process.env.TURNSTILE_SITE_KEY ||= "1x00000000000000000000AA";
-process.env.TURNSTILE_SECRET_KEY ||= "1x0000000000000000000000000000000AA";
-process.env.TURNSTILE_VERIFY_URL = `http://127.0.0.1:${port}/__dev/turnstile/siteverify`;
+process.env.CAPCAT_MOCK = "1";
+process.env.CAPCAT_AUTH_SITE_KEY = "local-dev-capcat-auth-key";
+process.env.CAPCAT_AUTH_SECRET = "local-dev-capcat-auth-secret";
+process.env.CAPCAT_COMMENT_SITE_KEY = "local-dev-capcat-comment-key";
+process.env.CAPCAT_COMMENT_SECRET = "local-dev-capcat-comment-secret";
 process.env.SESSION_SECRET ||= "tink-auth-local-dev-secret-0123456789abcdef";
 process.env.SITE_URL ||= `http://localhost:${port}`;
 process.env.BETTER_AUTH_URL = `http://localhost:${port}`;
@@ -101,7 +102,7 @@ async function readRaw(req) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function handleTurnstileMock(req, res) {
+async function handleCapcatMock(req, res) {
   const raw = await readRaw(req);
   let data = {};
   try {
@@ -110,16 +111,14 @@ async function handleTurnstileMock(req, res) {
     data = Object.fromEntries(new URLSearchParams(raw));
   }
   const ok =
-    Boolean(data.response) &&
+    data.response === "local-dev-token" &&
     typeof data.secret === "string" &&
-    data.secret === process.env.TURNSTILE_SECRET_KEY;
+    (data.secret === process.env.CAPCAT_AUTH_SECRET || data.secret === process.env.CAPCAT_COMMENT_SECRET);
   res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
   res.end(
     JSON.stringify({
       success: ok,
-      hostname: "localhost",
-      action: "",
-      "error-codes": ok ? [] : ["invalid-input-response"],
+      "error-codes": ok ? [] : ["invalid-solution"],
     }),
   );
 }
@@ -169,8 +168,8 @@ const server = createServer(async (req, res) => {
   req.query = Object.fromEntries(url.searchParams.entries());
 
   try {
-    if (pathname === "/__dev/turnstile/siteverify" && req.method === "POST") {
-      await handleTurnstileMock(req, res);
+    if (pathname === "/__dev/capcat/siteverify" && req.method === "POST") {
+      await handleCapcatMock(req, res);
       return;
     }
     if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
@@ -260,7 +259,7 @@ server.listen(port, () => {
   console.log(`  状态页： http://localhost:${port}`);
   console.log(`  演示页： http://localhost:${port}/__demo   （仅本机开发，不随 Vercel 部署）`);
   console.log(`  数据库： PGlite 本地文件（端口 ${pgPort}），数据在 .data/pglite`);
-  console.log("  验证码： 本地模拟 Turnstile，无需联网、无需任何 key");
+  console.log("  验证码： 本地模拟 Capcat，无需联网、无需任何 key");
   console.log("  按 Ctrl+C 停止");
   console.log("");
 });

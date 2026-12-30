@@ -79,28 +79,30 @@ const navName = await page.textContent("[data-tink-auth-user] .tk-user-name");
 if (navName.trim() !== nickname) throw new Error(`导航栏昵称不对: ${navName}`);
 console.log("注册并自动登录 OK:", email);
 
-// 发评论：新账号应触发风控验证码
+// 发评论：每次都要先点一下 Capcat 验证
 await page.waitForSelector("[data-tk-draft]");
 const suffix = Date.now();
 const commentText = `第一条评论（${suffix}）：这套评论区真的能跑，登录态也是同一套。`;
 await page.fill("[data-tk-draft]", commentText);
-await page.click('[data-tk-action="submit-comment"]');
 await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock-main");
 await page.waitForTimeout(300);
 await shot("04-comment-captcha.png", { fullPage: true });
 await page.click("[data-tk-comment-captcha] .tk-captcha-mock-main");
+await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock.is-verified");
+await page.click('[data-tk-action="submit-comment"]');
 const thread = page.locator(".tk-thread").filter({ hasText: commentText }).first();
 await thread.locator(".tk-comment-text").filter({ hasText: commentText }).waitFor();
-console.log("评论发表（含风控验证码）OK");
+console.log("评论发表（点击 Capcat 验证）OK");
 
 // 回复
 await thread.locator('.tk-comment-actions [data-tk-action="reply"]').click();
 await page.waitForSelector(".tk-reply-banner");
 const replyText = `这是回复（${suffix}），同样走一遍风控验证。`;
 await page.fill("[data-tk-draft]", replyText);
-await page.keyboard.press("Control+Enter");
 await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock-main");
 await page.click("[data-tk-comment-captcha] .tk-captcha-mock-main");
+await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock.is-verified");
+await page.keyboard.press("Control+Enter");
 await thread.locator(".tk-replies .tk-comment-text").filter({ hasText: replyText }).waitFor();
 console.log("回复 OK");
 await page.waitForTimeout(500);

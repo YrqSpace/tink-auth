@@ -1,4 +1,4 @@
-// 头像 / 昵称接口自检：需要先 npm run dev（本地 PGlite + 模拟 Turnstile）。
+// 头像 / 昵称接口自检：需要先 npm run dev（本地 PGlite + 模拟 Capcat）。
 // 用法：npm run test:profile
 import pg from "pg";
 

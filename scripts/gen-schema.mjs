@@ -19,7 +19,7 @@ await server.start();
 
 process.env.DATABASE_URL = "postgresql://postgres@127.0.0.1:54329/postgres";
 process.env.NODE_ENV = "development";
-process.env.TURNSTILE_MOCK = "1";
+process.env.CAPCAT_MOCK = "1";
 process.env.SESSION_SECRET = "tink-auth-local-dev-secret-0123456789abcdef";
 
 let auth;

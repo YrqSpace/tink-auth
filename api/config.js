@@ -1,7 +1,7 @@
 import { getApiBaseUrl } from "../lib/origins.js";
 import { getGithubConfig } from "../lib/github.js";
 import { applyCors, finishPreflight, sendJson } from "../lib/http.js";
-import { getTurnstileConfig } from "../lib/turnstile.js";
+import { getCapcatConfig } from "../lib/capcat.js";
 
 // 给前端（包括 Hugo 博客页面）读取的公开配置，不含任何密钥
 export default function handler(req, res) {
@@ -14,14 +14,18 @@ export default function handler(req, res) {
     return;
   }
 
-  const turnstile = getTurnstileConfig();
+  const capcat = getCapcatConfig();
   const github = getGithubConfig();
   sendJson(res, 200, {
     ok: true,
     authBase: `${getApiBaseUrl()}/api/auth`,
-    turnstileSiteKey: turnstile.siteKey,
-    // 只有本地开发服务器会返回 true，前端据此跳过 Cloudflare 脚本
-    turnstileMock: turnstile.mock,
+    // 登录/注册用图形题站点，评论用只点一下的站点；两把 site key 都是公开值
+    capcatAuthSiteKey: capcat.auth.siteKey,
+    capcatAuthEndpoint: capcat.auth.endpoint,
+    capcatCommentSiteKey: capcat.comment.siteKey,
+    capcatCommentEndpoint: capcat.comment.endpoint,
+    // 只有本地开发服务器会返回 true，前端据此显示模拟组件
+    capcatMock: capcat.mock,
     githubEnabled: github.enabled,
   });
 }
