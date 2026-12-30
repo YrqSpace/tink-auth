@@ -631,11 +631,13 @@ function renderNav() {
     html = '<span class="tk-user-skeleton" aria-hidden="true"></span>';
   } else if (state.user) {
     renderKey = `user:${userDisplayKey(state.user)}`;
-    html = `<div class="tk-user">
+    html = `<div class="tk-user" tabindex="0" aria-label="账号菜单" title="${escapeHtml(state.user.name)}">
       ${avatarHtml(state.user, "tk-avatar-sm")}
-      <span class="tk-user-name" title="${escapeHtml(state.user.email || state.user.name)}">${escapeHtml(state.user.name)}</span>
-      <button type="button" class="tk-text-btn" data-tk-action="open-profile" title="修改头像和昵称">设置</button>
-      <button type="button" class="tk-text-btn" data-tk-action="logout">退出</button>
+      <div class="tk-user-menu">
+        <span class="tk-user-name" title="${escapeHtml(state.user.email || state.user.name)}">${escapeHtml(state.user.name)}</span>
+        <button type="button" class="tk-text-btn" data-tk-action="open-profile" title="修改头像和昵称">设置</button>
+        <button type="button" class="tk-text-btn" data-tk-action="logout">退出</button>
+      </div>
     </div>`;
   } else {
     renderKey = "guest";
@@ -1869,7 +1871,11 @@ async function handleDelete(id) {
 
 function onNavClick(event) {
   const button = event.target.closest("[data-tk-action]");
-  if (!button) return;
+  if (!button) {
+    const capsule = event.target.closest(".tk-user");
+    if (capsule) capsule.classList.toggle("is-open");
+    return;
+  }
   if (button.dataset.tkAction === "open-login") openAuthModal("login");
   else if (button.dataset.tkAction === "open-profile") openProfileModal();
   else if (button.dataset.tkAction === "logout") handleLogout();

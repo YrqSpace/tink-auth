@@ -74,10 +74,13 @@ await page.waitForTimeout(200);
 await shot("03-register-modal.png");
 await page.click("[data-tk-submit]");
 await page.waitForSelector(".tk-modal", { state: "hidden" });
-await page.waitForSelector("[data-tink-auth-user] .tk-user-name");
+await page.waitForSelector("[data-tink-auth-user] .tk-user");
+const collapsedWidth = await page.locator("[data-tink-auth-user] .tk-user").evaluate((el) => el.getBoundingClientRect().width);
+await page.hover("[data-tink-auth-user] .tk-user");
+await page.waitForSelector("[data-tink-auth-user] .tk-user-name", { state: "visible" });
 const navName = await page.textContent("[data-tink-auth-user] .tk-user-name");
 if (navName.trim() !== nickname) throw new Error(`导航栏昵称不对: ${navName}`);
-console.log("注册并自动登录 OK:", email);
+console.log(`注册并自动登录 OK: ${email}（胶囊收起 ${Math.round(collapsedWidth)}px，悬停展开）`);
 
 // 发评论：每次都要先点一下 Capcat 验证
 await page.waitForSelector("[data-tk-draft]");
@@ -102,7 +105,7 @@ await page.fill("[data-tk-draft]", replyText);
 await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock-main");
 await page.click("[data-tk-comment-captcha] .tk-captcha-mock-main");
 await page.waitForSelector("[data-tk-comment-captcha] .tk-captcha-mock.is-verified");
-await page.keyboard.press("Control+Enter");
+await page.click('[data-tk-action="submit-comment"]');
 await thread.locator(".tk-replies .tk-comment-text").filter({ hasText: replyText }).waitFor();
 console.log("回复 OK");
 await page.waitForTimeout(500);
@@ -119,6 +122,7 @@ await thread.locator(".tk-replies").waitFor({ state: "detached" });
 console.log("删除回复 OK");
 
 // 退出
+await page.hover("[data-tink-auth-user] .tk-user");
 await page.click('[data-tink-auth-user] [data-tk-action="logout"]');
 await page.waitForSelector('[data-tink-auth-user] [data-tk-action="open-login"]');
 await page.waitForSelector(".tk-editor-locked");
@@ -133,11 +137,14 @@ await page.click('[data-tk-auth-captcha] .tk-captcha-mock-main');
 await page.waitForSelector('[data-tk-auth-captcha] .tk-captcha-mock.is-verified');
 await page.click("[data-tk-submit]");
 await page.waitForSelector(".tk-modal", { state: "hidden" });
-await page.waitForSelector("[data-tink-auth-user] .tk-user-name");
+await page.waitForSelector("[data-tink-auth-user] .tk-user");
+await page.hover("[data-tink-auth-user] .tk-user");
+await page.waitForSelector("[data-tink-auth-user] .tk-user-name", { state: "visible" });
 await page.waitForSelector(".tk-own [data-tk-action=\"delete\"]");
 console.log("重新登录并恢复评论归属 OK");
 
 // 错误密码
+await page.hover("[data-tink-auth-user] .tk-user");
 await page.click('[data-tink-auth-user] [data-tk-action="logout"]');
 await page.waitForSelector(".tk-editor-locked");
 await page.click('[data-tink-auth-user] [data-tk-action="open-login"]');

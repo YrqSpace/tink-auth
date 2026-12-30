@@ -108,7 +108,9 @@ try {
   await page.click('[data-tk-auth-captcha] .tk-captcha-mock-main');
   await page.waitForSelector('[data-tk-auth-captcha] .tk-captcha-mock.is-verified');
   await page.click("[data-tk-submit]");
-  await page.waitForSelector("[data-tink-auth-user] .tk-user-name");
+  await page.waitForSelector("[data-tink-auth-user] .tk-user");
+  await page.hover("[data-tink-auth-user] .tk-user");
+  await page.waitForSelector("[data-tink-auth-user] .tk-user-name", { state: "visible" });
   console.log("跨域注册并自动登录 OK（预检 + CORS + Set-Cookie 生效）");
 
   const cookies = await context.cookies();
@@ -132,7 +134,9 @@ try {
 
   // 同一个浏览器打开 API 源上的页面，登录态应该还在（同一主机的 Cookie 不区分端口）
   await page.goto("http://localhost:3000/__demo", { waitUntil: "networkidle" });
-  await page.waitForSelector("[data-tink-auth-user] .tk-user-name");
+  await page.waitForSelector("[data-tink-auth-user] .tk-user");
+  await page.hover("[data-tink-auth-user] .tk-user");
+  await page.waitForSelector("[data-tink-auth-user] .tk-user-name", { state: "visible" });
   const name = (await page.textContent("[data-tink-auth-user] .tk-user-name")).trim();
   if (name !== nickname) throw new Error("跨端口没有恢复登录态");
   console.log("在 API 源页面仍是已登录状态 OK");
