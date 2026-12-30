@@ -561,6 +561,7 @@ class CaptchaBox {
 
   reset() {
     this.token = null;
+    this.onToken(null);
     if (this.destroyed) return;
     if (this.mock) {
       clearTimeout(this.mockTimer);
@@ -748,9 +749,21 @@ function resetAuthCaptcha() {
       siteKey: state.config?.capcatAuthSiteKey || "",
       endpoint: state.config?.capcatAuthEndpoint || "",
       mock: state.config?.capcatMock,
-      onToken: () => {},
+      onToken: () => updateAuthActionState(),
     });
   }
+  updateAuthActionState();
+}
+
+function updateAuthActionState() {
+  const modal = state.elements.modal;
+  if (!modal) return;
+  const ready = Boolean(state.authCaptcha?.token);
+  const busy = state.authSubmitting;
+  const submit = modal.querySelector("[data-tk-submit]");
+  if (submit) submit.disabled = busy || !ready;
+  const githubButton = modal.querySelector('[data-tk-action="github-login"]');
+  if (githubButton) githubButton.disabled = busy || !ready || !state.config?.githubEnabled;
 }
 
 function openAuthModal(mode = "login") {
@@ -838,20 +851,17 @@ function hideFormError() {
 function setAuthSubmitting(busy) {
   const modal = state.elements.modal;
   if (!modal) return;
-  const button = modal.querySelector("[data-tk-submit]");
   const label = modal.querySelector("[data-tk-submit-label]");
-  if (button) button.disabled = busy;
   if (label) {
     if (busy) label.textContent = state.modalMode === "register" ? "正在注册…" : "正在登录…";
     else label.textContent = state.modalMode === "register" ? "注册并登录" : "登录";
   }
-  const githubButton = modal.querySelector('[data-tk-action="github-login"]');
   const githubLabel = modal.querySelector("[data-tk-github-label]");
-  if (githubButton) githubButton.disabled = busy;
   if (githubLabel) githubLabel.textContent = busy ? "正在前往 GitHub…" : "使用 GitHub 登录";
   modal.querySelectorAll("input").forEach((input) => {
     input.disabled = busy;
   });
+  updateAuthActionState();
 }
 
 function onModalClick(event) {
@@ -1360,7 +1370,7 @@ function renderEditor() {
       <div class="tk-editor-right">
         <button type="button" class="tk-emoji-btn" data-tk-action="toggle-emoji" aria-expanded="false" title="插入表情"><span aria-hidden="true">😀</span><span>表情</span></button>
         <span class="tk-counter" data-tk-counter>0 / 2000</span>
-        <button type="button" class="tk-btn tk-btn-primary" data-tk-action="submit-comment">发表评论</button>
+        <button type="button" class="tk-btn tk-btn-primary" data-tk-action="submit-comment" disabled>发表评论</button>
       </div>
     </div>
     <div class="tk-emoji-panel" data-tk-emoji-panel hidden></div>
@@ -1671,10 +1681,16 @@ function setCommentBusy(busy) {
   const button = state.elements.comments.querySelector('[data-tk-action="submit-comment"]');
   const textarea = state.elements.comments.querySelector("[data-tk-draft]");
   if (button) {
-    button.disabled = busy;
     button.textContent = busy ? "发表中…" : "发表评论";
   }
   if (textarea) textarea.disabled = busy;
+  updateCommentSubmitState();
+}
+
+function updateCommentSubmitState() {
+  const button = state.elements.comments?.querySelector('[data-tk-action="submit-comment"]');
+  if (!button) return;
+  button.disabled = state.submitting || !state.commentCaptcha?.token;
 }
 
 function showCommentError(message) {
@@ -1723,9 +1739,11 @@ function mountCommentCaptcha() {
     endpoint: state.config.capcatCommentEndpoint,
     mock: state.config.capcatMock,
     onToken: (token) => {
+      updateCommentSubmitState();
       if (token) hideCommentError();
     },
   });
+  updateCommentSubmitState();
 }
 
 async function submitComment(captchaToken) {

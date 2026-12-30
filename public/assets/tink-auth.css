@@ -124,6 +124,18 @@ body.tk-no-scroll {
   transform: none;
 }
 
+.tk-modal [data-tk-submit]:disabled,
+.tk-modal [data-tk-action="github-login"]:disabled,
+.tk-comments [data-tk-action="submit-comment"]:disabled {
+  background: var(--tk-surface-2);
+  color: var(--tk-muted);
+  border-color: var(--tk-border);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .tk-btn-primary {
   background: var(--tk-primary);
   color: var(--tk-on-primary);
