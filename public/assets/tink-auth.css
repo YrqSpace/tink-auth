@@ -932,7 +932,7 @@ body.tk-no-scroll {
   padding: 18px;
 }
 
-/* ---------- 人机验证（真实 Turnstile / 本地模拟） ---------- */
+/* ---------- 人机验证（真实 Capcat / 本地模拟） ---------- */
 
 .tk-captcha {
   margin-top: 14px;
@@ -1060,8 +1060,31 @@ body.tk-no-scroll {
 }
 
 .tk-captcha-real {
-  min-height: 65px;
+  width: 100%;
   max-width: 320px;
+  min-height: 58px;
+}
+
+.tk-captcha-real cap-widget {
+  display: block;
+  width: 100%;
+  --cap-widget-width: 100%;
+  --cap-widget-height: 48px;
+  --cap-widget-padding: 11px 13px;
+  --cap-gap: 12px;
+  --cap-border-radius: 12px;
+  --cap-border-color: var(--tk-border-strong);
+  --cap-background: var(--tk-surface-2);
+  --cap-color: var(--tk-text);
+  --cap-font: inherit;
+  --cap-font-size: 0.9rem;
+  --cap-checkbox-size: 22px;
+  --cap-checkbox-border-radius: 6px;
+  --cap-checkbox-border: 1.5px solid var(--tk-border-strong);
+  --cap-checkbox-background: var(--tk-surface);
+  --cap-spinner-color: var(--tk-primary);
+  --cap-spinner-background-color: var(--tk-border);
+  --cap-focus-ring: var(--tk-primary);
 }
 
 .tk-captcha-error {
@@ -1341,6 +1364,10 @@ body.tk-no-scroll {
 .tk-modal .tk-captcha-real,
 .tk-modal .tk-captcha-error {
   margin: 0 auto;
+}
+
+.tk-modal .tk-captcha-real {
+  max-width: none;
 }
 
 .tk-submit {

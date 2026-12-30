@@ -477,7 +477,7 @@ class CaptchaBox {
             "data-cap-api-endpoint",
             this.endpoint || `https://api.capcat.ai/${encodeURIComponent(this.siteKey)}/`,
           );
-          widget.setAttribute("data-cap-theme", "auto");
+          widget.setAttribute("data-cap-theme", document.documentElement.dataset.theme === "dark" ? "dark" : "light");
           widget.addEventListener("solve", (event) => {
             const token = event.detail?.token || null;
             this.token = token;
