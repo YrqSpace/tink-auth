@@ -1534,12 +1534,13 @@ function skeletonCards() {
 }
 
 function commentHtml(comment) {
-  return `<article class="tk-comment ${comment.isOwn ? "tk-own" : ""}" data-comment-id="${escapeHtml(comment.id)}">
+  const classes = ["tk-comment", comment.isOwn ? "tk-own" : "", comment.isAi ? "tk-ai-comment" : ""].filter(Boolean).join(" ");
+  return `<article class="${classes}" data-comment-id="${escapeHtml(comment.id)}">
     ${avatarHtml(comment.author)}
     <div class="tk-comment-main">
       <div class="tk-comment-head">
         <span class="tk-name">${escapeHtml(comment.author.name)}</span>
-        ${comment.isOwn ? '<span class="tk-badge">我</span>' : ""}
+        ${comment.isAi ? '<span class="tk-badge tk-badge-ai">AI</span>' : comment.isOwn ? '<span class="tk-badge">我</span>' : ""}
         <time class="tk-time" datetime="${escapeHtml(comment.createdAt)}" title="${escapeHtml(absoluteTime(comment.createdAt))}">${escapeHtml(relativeTime(comment.createdAt))}</time>
       </div>
       <div class="tk-comment-text">${formatContent(comment.content)}</div>
@@ -1851,7 +1852,9 @@ async function submitComment(captchaToken) {
     renderEditor();
     renderList();
     updateCount();
-    showToast(wasCaptcha ? "人机验证通过，评论已发表" : "评论已发表");
+    const aiWillReply = Boolean(state.config?.aiEnabled);
+    showToast(aiWillReply ? "评论已发表，小鲸鱼正在回复…" : wasCaptcha ? "人机验证通过，评论已发表" : "评论已发表");
+    if (aiWillReply) void requestAiReply(data.comment);
     requestAnimationFrame(() => {
       const node = state.elements.comments?.querySelector(`[data-comment-id="${data.comment.id}"]`);
       node?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
@@ -1863,6 +1866,26 @@ async function submitComment(captchaToken) {
       state.submitting = false;
       setCommentBusy(false);
     }
+  }
+}
+
+async function requestAiReply(comment) {
+  if (!state.config?.aiEnabled || !comment?.id) return;
+  try {
+    const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/ai/comment-reply"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commentId: comment.id, pageTitle: document.title }),
+    });
+    if (!response.ok || !data?.ok || !data.comment) return;
+    // 页面已经切换或评论被删除时不再追加
+    if (!state.comments.some((item) => item.id === comment.id)) return;
+    if (state.comments.some((item) => item.id === data.comment.id)) return;
+    state.comments.push(data.comment);
+    renderList();
+    updateCount();
+  } catch {
+    // AI 自动回复失败不影响评论本身
   }
 }
 

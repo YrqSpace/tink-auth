@@ -309,7 +309,8 @@ try {
       r.data.capcatAuthSiteKey &&
       r.data.capcatCommentSiteKey &&
       r.data.capcatAuthEndpoint &&
-      r.data.capcatCommentEndpoint,
+      r.data.capcatCommentEndpoint &&
+      r.data.aiEnabled === true,
     "公开配置接口返回 Capcat 本地模拟参数",
   );
 

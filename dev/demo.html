@@ -148,6 +148,7 @@
 
     <script type="module">
       import { initTinkAuth } from "/assets/tink-auth.js";
+      import { initTinkAiChat } from "/assets/tink-ai.js";
 
       initTinkAuth({
         apiBase: "",
@@ -155,6 +156,7 @@
         commentsMount: "[data-tink-comments]",
         page: "/p/self-hosted-comments",
       });
+      initTinkAiChat({ apiBase: "" });
     </script>
     <script>
       (() => {

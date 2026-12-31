@@ -16,6 +16,7 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel +
 - 发表评论 **每次都点一下验证**（Capcat 普通站点，只点复选框，不出图形题）。
 - **自建评论区**：按页面 slug 读取、发表、回复（只支持两层：主楼 + 回复）、删除自己的评论（删主楼会级联删除回复）。登录用户的名字 / 头像来自统一账号。
 - **评论风控**：短时间刷评、刚注册的新号、同 IP 连刷、重复内容、链接过多、广告文案、刷屏字符仍会统计原因，但验证改为每次评论都必须先完成 Capcat 点击验证。
+- **AI 助手**：Cloudflare Workers AI（默认 `@cf/zai-org/glm-4.7-flash`）驱动全站聊天助手和评论区每条评论的自动 AI 回复；AI 回复以内置账号「小鲸鱼」写入评论表。
 - **本地零依赖预览**：`npm run dev` 自动用 PGlite（本地文件数据库）+ 模拟 Capcat，不碰 Neon，也不需要任何 key，就能把注册、登录、评论完整跑一遍。
 - **B 站表情包**：评论输入框自带表情面板，使用 Waline 同款 `bmoji`（小黄脸）和 `bilibili`（大表情）原图，图片已本地化到 `public/emoji/waline/`，不依赖 unpkg。
 - **Waline 迁移脚本**：`scripts/import-waline.mjs` 可把 Waline 导出的 JSON 迁成 legacy 用户 + 评论，按 Hugo 的 aliases 把旧链接映射到新 slug，保留回复关系和原来的表情图片。
@@ -143,6 +144,9 @@ git push -u origin main
 | `CAPCAT_AUTH_SECRET` | 是 | Capcat 登录/注册站点 Secret |
 | `CAPCAT_COMMENT_SITE_KEY` | 是 | Capcat 评论站点 Site Key（只点击站点） |
 | `CAPCAT_COMMENT_SECRET` | 是 | Capcat 评论站点 Secret |
+| `CLOUDFLARE_ACCOUNT_ID` | 否 | Cloudflare 帐户 ID；和下一项都配上后启用 AI |
+| `CLOUDFLARE_AI_TOKEN` | 否 | Cloudflare API Token，权限：帐户 → Workers AI → 读取 |
+| `AI_MODEL` | 否 | Workers AI 模型，默认 `@cf/zai-org/glm-4.7-flash` |
 | `BETTER_AUTH_URL` | 是 | `https://api.tink.kz.ci`（不要带 `/api/auth`） |
 | `SITE_URL` | 是 | `https://tink.kz.ci` |
 | `COOKIE_DOMAIN` | 否 | 默认在 `*.tink.kz.ci` 上自动取 `.tink.kz.ci`；换域名时再显式指定 |
@@ -268,7 +272,7 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/config` | 公开配置：`capcatAuthSiteKey`、`capcatAuthEndpoint`、`capcatCommentSiteKey`、`capcatCommentEndpoint`、`capcatMock`、`authBase` |
+| GET | `/api/config` | 公开配置：`capcatAuthSiteKey`、`capcatAuthEndpoint`、`capcatCommentSiteKey`、`capcatCommentEndpoint`、`capcatMock`、`aiEnabled`、`authBase` |
 | GET / PATCH | `/api/profile` | 获取 / 修改当前登录用户的昵称和头像（`name`、`image`） |
 | POST | `/api/auth/sign-up/email` | 注册，body `{name,email,password}`，header `x-captcha-response`，成功自动登录 |
 | POST | `/api/auth/sign-in/email` | 登录，body `{email,password}`，header `x-captcha-response` |
@@ -276,6 +280,8 @@ node scripts/import-waline.mjs "D:\path\waline.json" --posts "...\content\posts"
 | GET | `/api/auth/get-session` | 当前会话，未登录返回 `null` |
 | GET | `/api/comments?page=/p/xxx` | 某页面的评论列表（按时间正序），带 cookie 时会标记 `isOwn` |
 | POST | `/api/comments` | 发评论 / 回复，body `{page, content, parentId?}`；必须带 `x-captcha-response` |
+| POST | `/api/ai/chat` | 全站 AI 聊天助手，body `{messages, page?, pageTitle?}` |
+| POST | `/api/ai/comment-reply` | 为自己刚发的评论触发 AI 回复，body `{commentId, pageTitle?}`，需要登录 |
 | DELETE | `/api/comments/:id` | 删除自己的评论 |
 
 `/api/auth/*` 其它 Better Auth 自带端点（如 `/api/auth/ok`）同样可用，详见 Better Auth 文档。

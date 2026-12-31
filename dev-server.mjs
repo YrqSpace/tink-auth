@@ -24,6 +24,7 @@ process.env.CAPCAT_AUTH_SITE_KEY = "local-dev-capcat-auth-key";
 process.env.CAPCAT_AUTH_SECRET = "local-dev-capcat-auth-secret";
 process.env.CAPCAT_COMMENT_SITE_KEY = "local-dev-capcat-comment-key";
 process.env.CAPCAT_COMMENT_SECRET = "local-dev-capcat-comment-secret";
+process.env.AI_MOCK = "1";
 process.env.SESSION_SECRET ||= "tink-auth-local-dev-secret-0123456789abcdef";
 process.env.SITE_URL ||= `http://localhost:${port}`;
 process.env.BETTER_AUTH_URL = `http://localhost:${port}`;
@@ -74,6 +75,8 @@ const { default: configHandler } = await import("./api/config.js");
 const { default: commentsHandler } = await import("./api/comments/index.js");
 const { default: commentItemHandler } = await import("./api/comments/[id].js");
 const { default: profileHandler } = await import("./api/profile.js");
+const { default: aiChatHandler } = await import("./api/ai/chat.js");
+const { default: aiReplyHandler } = await import("./api/ai/comment-reply.js");
 const { default: adminMeHandler } = await import("./api/admin/me.js");
 const { default: adminCommentsHandler } = await import("./api/admin/comments/index.js");
 const { default: adminCommentItemHandler } = await import("./api/admin/comments/[id].js");
@@ -180,6 +183,14 @@ const server = createServer(async (req, res) => {
       await configHandler(req, res);
       return;
     }
+    if (pathname === "/api/ai/chat") {
+      await aiChatHandler(req, res);
+      return;
+    }
+    if (pathname === "/api/ai/comment-reply") {
+      await aiReplyHandler(req, res);
+      return;
+    }
     if (pathname === "/api/profile") {
       await profileHandler(req, res);
       return;
@@ -259,7 +270,7 @@ server.listen(port, () => {
   console.log(`  状态页： http://localhost:${port}`);
   console.log(`  演示页： http://localhost:${port}/__demo   （仅本机开发，不随 Vercel 部署）`);
   console.log(`  数据库： PGlite 本地文件（端口 ${pgPort}），数据在 .data/pglite`);
-  console.log("  验证码： 本地模拟 Capcat，无需联网、无需任何 key");
+  console.log("  验证码： 本地模拟 Capcat；AI： 本地模拟回复，无需联网、无需任何 key");
   console.log("  按 Ctrl+C 停止");
   console.log("");
 });

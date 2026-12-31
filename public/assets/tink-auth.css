@@ -1756,8 +1756,333 @@ body.tk-no-scroll {
 @media (prefers-reduced-motion: reduce) {
   .tk-root *,
   .tk-modal *,
+  .tk-ai *,
   .tk-toast {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* ---------- 评论区 AI 回复与全站 AI 助手 ---------- */
+
+.tk-comment.tk-ai-comment .tk-name {
+  color: var(--tk-primary);
+}
+
+.tk-badge.tk-badge-ai {
+  background: var(--tk-primary-soft);
+  color: var(--tk-primary);
+}
+
+.tk-ai {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 9998;
+  font-family: var(--tk-font);
+  color: var(--tk-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tk-ai *,
+.tk-ai *::before,
+.tk-ai *::after {
+  box-sizing: border-box;
+}
+
+.tk-ai-fab {
+  appearance: none;
+  border: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tk-primary);
+  color: var(--tk-on-primary);
+  box-shadow: var(--tk-primary-shadow);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tk-ai-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--tk-shadow-md);
+}
+
+.tk-ai-fab:focus-visible {
+  outline: none;
+  box-shadow: var(--tk-ring);
+}
+
+.tk-ai-fab svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tk-ai-panel {
+  position: absolute;
+  right: 0;
+  bottom: 64px;
+  width: min(380px, calc(100vw - 32px));
+  height: min(540px, calc(100dvh - 140px));
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-lg);
+  box-shadow: var(--tk-shadow-lg);
+  transform-origin: right bottom;
+  animation: tk-ai-in 0.18s ease both;
+}
+
+.tk-ai-panel[hidden] {
+  display: none;
+}
+
+@keyframes tk-ai-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tk-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--tk-border);
+  background: var(--tk-surface);
+}
+
+.tk-ai-head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tk-ai-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--tk-primary);
+  color: var(--tk-on-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.tk-ai-title,
+.tk-ai-sub {
+  display: block;
+  line-height: 1.35;
+}
+
+.tk-ai-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.tk-ai-sub {
+  font-size: 0.7rem;
+  color: var(--tk-muted);
+}
+
+.tk-ai-close {
+  appearance: none;
+  border: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--tk-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tk-ai-close:hover {
+  background: var(--tk-primary-soft);
+  color: var(--tk-primary);
+}
+
+.tk-ai-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--tk-surface-2);
+  overscroll-behavior: contain;
+}
+
+.tk-ai-msg {
+  display: flex;
+}
+
+.tk-ai-msg.is-user {
+  justify-content: flex-end;
+}
+
+.tk-ai-bubble {
+  max-width: 82%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--tk-surface);
+  border: 1px solid var(--tk-border);
+  color: var(--tk-text);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tk-ai-msg.is-user .tk-ai-bubble {
+  background: var(--tk-primary);
+  border-color: transparent;
+  color: var(--tk-on-primary);
+  border-bottom-right-radius: 4px;
+}
+
+.tk-ai-msg.is-assistant .tk-ai-bubble {
+  border-bottom-left-radius: 4px;
+}
+
+.tk-ai-msg.is-error .tk-ai-bubble {
+  background: var(--tk-danger-soft);
+  border-color: var(--tk-danger);
+  color: var(--tk-danger);
+}
+
+.tk-ai-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--tk-border);
+  background: var(--tk-surface);
+}
+
+.tk-ai-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 96px;
+  resize: none;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: var(--tk-surface-2);
+  color: var(--tk-text);
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  outline: none;
+}
+
+.tk-ai-input:focus {
+  border-color: var(--tk-primary);
+  background: var(--tk-surface);
+  box-shadow: var(--tk-ring);
+}
+
+.tk-ai-input:disabled {
+  opacity: 0.65;
+}
+
+.tk-ai-send {
+  appearance: none;
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--tk-primary);
+  color: var(--tk-on-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tk-ai-send:hover:not(:disabled) {
+  background: var(--tk-primary-strong);
+}
+
+.tk-ai-send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tk-ai-foot {
+  margin: 0;
+  padding: 0 12px 9px;
+  background: var(--tk-surface);
+  color: var(--tk-muted);
+  font-size: 0.68rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.tk-ai-typing .tk-ai-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+}
+
+.tk-ai-typing .tk-ai-bubble span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tk-muted);
+  animation: tk-ai-dot 1s ease-in-out infinite;
+}
+
+.tk-ai-typing .tk-ai-bubble span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.tk-ai-typing .tk-ai-bubble span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes tk-ai-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (max-width: 560px) {
+  .tk-ai {
+    right: 12px;
+    bottom: 84px;
+  }
+
+  .tk-ai-panel {
+    width: calc(100vw - 24px);
+    height: min(70dvh, 540px);
   }
 }

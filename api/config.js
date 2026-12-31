@@ -2,6 +2,7 @@ import { getApiBaseUrl } from "../lib/origins.js";
 import { getGithubConfig } from "../lib/github.js";
 import { applyCors, finishPreflight, sendJson } from "../lib/http.js";
 import { getCapcatConfig } from "../lib/capcat.js";
+import { getAiConfig } from "../lib/ai.js";
 
 // 给前端（包括 Hugo 博客页面）读取的公开配置，不含任何密钥
 export default function handler(req, res) {
@@ -15,6 +16,7 @@ export default function handler(req, res) {
   }
 
   const capcat = getCapcatConfig();
+  const ai = getAiConfig();
   const github = getGithubConfig();
   sendJson(res, 200, {
     ok: true,
@@ -26,6 +28,7 @@ export default function handler(req, res) {
     capcatCommentEndpoint: capcat.comment.endpoint,
     // 只有本地开发服务器会返回 true，前端据此显示模拟组件
     capcatMock: capcat.mock,
+    aiEnabled: ai.enabled,
     githubEnabled: github.enabled,
   });
 }

@@ -84,6 +84,21 @@ const navName = await page.textContent("[data-tink-auth-user] .tk-user-name");
 if (navName.trim() !== nickname) throw new Error(`导航栏昵称不对: ${navName}`);
 console.log(`注册并自动登录 OK: ${email}（胶囊收起 ${Math.round(collapsedWidth)}px，悬停展开）`);
 
+// 全站 AI 聊天助手
+await page.waitForSelector(".tk-ai-fab");
+await page.click(".tk-ai-fab");
+await page.waitForSelector(".tk-ai-panel:not([hidden])");
+await page.fill(".tk-ai-input", "你好，介绍一下这个博客");
+await page.click(".tk-ai-send");
+await page.waitForFunction(() =>
+  [...document.querySelectorAll(".tk-ai-msg.is-assistant .tk-ai-bubble")].some((el) =>
+    el.textContent.includes("本地模拟"),
+  ),
+);
+console.log("全站 AI 助手 OK");
+await page.click(".tk-ai-close");
+await page.waitForSelector(".tk-ai-panel", { state: "hidden" });
+
 // 发评论：每次都要先点一下 Capcat 验证
 await page.waitForSelector("[data-tk-draft]");
 const suffix = Date.now();
@@ -122,7 +137,7 @@ await shot("06-home-dark.png", { fullPage: true });
 
 // 删除回复
 await thread.locator('.tk-replies [data-tk-action="delete"]').click();
-await thread.locator(".tk-replies").waitFor({ state: "detached" });
+await thread.locator(".tk-replies .tk-comment-text").filter({ hasText: replyText }).waitFor({ state: "detached" });
 console.log("删除回复 OK");
 
 // 退出
