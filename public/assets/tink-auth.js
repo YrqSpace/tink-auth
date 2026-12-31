@@ -90,7 +90,7 @@ function avatarHtml(user, extraClass = "") {
   const hue = hashHue(`${name}${user?.id || ""}`);
   const cls = `tk-avatar ${extraClass}`.trim();
   if (user?.id === "ai-assistant") {
-    return `<span class="${cls} tk-avatar-ai" aria-hidden="true">木鱼</span>`;
+    return `<span class="${cls} tk-avatar-ai" aria-hidden="true">${ICONS.whale}</span>`;
   }
   if (user?.image) {
     return `<span class="${cls}" style="--tk-avatar-hue:${hue}"><img src="${escapeHtml(user.image)}" alt="" loading="lazy"></span>`;

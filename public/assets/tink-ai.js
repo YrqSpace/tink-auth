@@ -4,6 +4,8 @@
 const GREETING = "你好，我是 Tinklog 的 AI 助手小鲸鱼。想了解博客、文章或建站相关的什么，都可以问我。";
 const MAX_INPUT = 1000;
 const MAX_HISTORY = 12;
+const AVATAR_LOGO =
+  '<svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#4f8ef7"/><path d="M9 26.5c2.6-7.6 12.5-10.6 19.3-6.8 2 1.1 3.6 2.6 4.8 4.4l4.4-3.2c1.1 2.7 1.1 5.8.1 8.6-3.7 6.8-12.4 9.6-20.2 6.9-4-1.4-7.1-4.3-8.4-7.8 3.6.9 6.9.8 9.9-.8-3.8-.1-7-1.2-9.9-3.1z" fill="#fff" opacity=".95"/><circle cx="22" cy="24.2" r="1.7" fill="#3b6ff0"/><path d="M28 17.2c1.5-2.2 3.6-3.4 6-3.5-.6 2.2-1.5 4-3 5.4" fill="#fff" opacity=".9"/></svg>';
 
 const aiState = {
   root: null,
@@ -38,7 +40,7 @@ function createRoot(dockTrigger = null) {
     <section class="tk-ai-panel" aria-label="AI 助手小鲸鱼" hidden>
       <header class="tk-ai-head">
         <div class="tk-ai-head-main">
-          <span class="tk-ai-avatar" aria-hidden="true">木鱼</span>
+          <span class="tk-ai-avatar" aria-hidden="true">${AVATAR_LOGO}</span>
           <div>
             <strong class="tk-ai-title">小鲸鱼</strong>
             <span class="tk-ai-sub">Tinklog AI 助手</span>
