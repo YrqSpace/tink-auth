@@ -71,8 +71,9 @@ export default async function handler(req, res) {
       page = "/";
     }
     const pageTitle = typeof body.pageTitle === "string" ? body.pageTitle.trim().slice(0, 200) : "";
+    const pageContext = typeof body.pageContext === "string" ? body.pageContext.slice(0, 5000) : "";
 
-    const messages = buildChatMessages(history, page, pageTitle);
+    const messages = buildChatMessages(history, page, pageTitle, pageContext);
     const reply = await callAi(messages, {
       maxTokens: 700,
       temperature: 0.7,

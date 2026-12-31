@@ -37,6 +37,7 @@ export default async function handler(req, res) {
       commentId: body.commentId,
       session,
       pageTitle: typeof body.pageTitle === "string" ? body.pageTitle.trim().slice(0, 200) : "",
+      pageContext: typeof body.pageContext === "string" ? body.pageContext.slice(0, 2500) : "",
     });
     sendJson(res, 200, { ok: true, comment: result.comment, existed: result.existed });
   } catch (error) {

@@ -23,6 +23,15 @@ function stripTrailingSlash(value) {
   return String(value || "").replace(/\/+$/, "");
 }
 
+function getPageContext() {
+  const article = document.querySelector(".post-content.article-container, .article-container, article.post-content");
+  const raw = article?.innerText || article?.textContent || "";
+  const pageContext = raw.replace(/\s+/g, " ").trim().slice(0, 5000);
+  const heading = document.querySelector("h1");
+  const pageTitle = String(heading?.textContent || document.title || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return { pageTitle, pageContext };
+}
+
 function positionDockedPanel() {
   if (!aiState.docked || !aiState.elements.panel || !aiState.trigger) return;
   const group = aiState.trigger.closest(".rs_show") || aiState.trigger;
@@ -195,7 +204,7 @@ async function submitMessage() {
       body: JSON.stringify({
         messages: aiState.history.slice(-MAX_HISTORY),
         page: window.location.pathname,
-        pageTitle: document.title,
+        ...getPageContext(),
       }),
     });
     const data = await response.json().catch(() => null);

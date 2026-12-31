@@ -1874,11 +1874,13 @@ async function submitComment(captchaToken) {
 
 async function requestAiReply(comment) {
   if (!state.config?.aiEnabled || !comment?.id) return;
+  const article = document.querySelector(".post-content.article-container, .article-container, article.post-content");
+  const pageContext = String(article?.innerText || article?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 2500);
   try {
     const { response, data } = await apiFetch(joinUrl(state.apiBase, "/api/ai/comment-reply"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ commentId: comment.id, pageTitle: document.title }),
+      body: JSON.stringify({ commentId: comment.id, pageTitle: document.title, pageContext }),
     });
     if (!response.ok || !data?.ok || !data.comment) return;
     // 页面已经切换或评论被删除时不再追加
