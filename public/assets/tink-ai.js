@@ -234,9 +234,26 @@ export async function initTinkAiChat(options = {}) {
         : window.location.origin),
   );
   aiState.apiBase = apiBase;
-  if (aiState.root && document.body.contains(aiState.root)) return;
-  if (!document.body) return;
   const dockTrigger = document.getElementById("tk-ai-trigger");
+  if (aiState.root && document.body.contains(aiState.root)) {
+    // PJAX 会替换右侧栏节点：把旧的触发器换成新节点，聊天面板和会话保持不动。
+    if (dockTrigger && aiState.trigger !== dockTrigger) {
+      aiState.docked = true;
+      aiState.root.classList.add("tk-ai-docked");
+      aiState.trigger = dockTrigger;
+      dockTrigger.hidden = false;
+      dockTrigger.setAttribute("aria-expanded", aiState.open ? "true" : "false");
+      if (dockTrigger.dataset.tkAiBound !== "1") {
+        dockTrigger.dataset.tkAiBound = "1";
+        dockTrigger.addEventListener("click", () => setOpen(!aiState.open));
+      }
+      if (aiState.open) positionDockedPanel();
+    } else if (dockTrigger) {
+      dockTrigger.hidden = false;
+    }
+    return;
+  }
+  if (!document.body) return;
   createRoot(dockTrigger);
   renderMessages();
   try {
