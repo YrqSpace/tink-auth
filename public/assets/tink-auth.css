@@ -1271,7 +1271,7 @@ body.tk-no-scroll {
 
 .tk-modal-title {
   margin: 0 0 6px;
-  font-size: 1.46rem;
+  font-size: 1.34rem;
   font-weight: 750;
   letter-spacing: -0.02em;
   color: var(--tk-text);
@@ -1304,7 +1304,7 @@ body.tk-no-scroll {
   padding: 8px 0;
   border-radius: 999px;
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--tk-muted);
   cursor: pointer;
@@ -1355,7 +1355,7 @@ body.tk-no-scroll {
   border-radius: 12px;
   padding: 11px 13px;
   font: inherit;
-  font-size: 0.93rem;
+  font-size: 0.9rem;
   color: var(--tk-text);
   outline: none;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
@@ -1425,7 +1425,7 @@ body.tk-no-scroll {
 .tk-submit {
   width: 100%;
   padding: 12px 20px;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   border-radius: 999px;
 }
 
@@ -1458,7 +1458,7 @@ body.tk-no-scroll {
   background: var(--tk-surface-2);
   border: 1px solid var(--tk-border);
   border-radius: 999px;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 650;
 }
 
@@ -1676,6 +1676,25 @@ body.tk-no-scroll {
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 560px) {
+  .tk-modal {
+    align-items: flex-end;
+    padding: 10px;
+  }
+
+  .tk-modal-card {
+    max-height: calc(100vh - 20px);
+    padding: 24px 18px 18px;
+    border-radius: 20px;
+  }
+
+  .tk-modal-title {
+    font-size: 1.3rem;
+  }
+
+  .tk-modal-sub {
+    max-width: 29em;
+  }
+
   .tk-comments-title {
     font-size: 1.24rem;
   }

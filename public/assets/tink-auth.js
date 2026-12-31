@@ -24,6 +24,7 @@ const state = {
   draft: "",
   replyTo: null,
   pendingReplyId: null,
+  authActionPending: false,
   submitting: false,
   captchaPending: false,
   commentCaptcha: null,
@@ -660,11 +661,11 @@ function ensureModal() {
   modal.dataset.mode = "login";
   modal.innerHTML = `
     <div class="tk-modal-backdrop" data-tk-modal-close></div>
-    <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="tk-modal-title">
+    <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="tk-modal-title" aria-describedby="tk-modal-sub">
       <button type="button" class="tk-modal-close" data-tk-modal-close aria-label="关闭登录弹窗">${ICONS.close}</button>
       <div class="tk-modal-brand"><span class="tk-brand-mark">${ICONS.whale}</span><span>Tinkerlog 统一账号</span></div>
       <h3 class="tk-modal-title" id="tk-modal-title" data-tk-modal-title>欢迎回来</h3>
-      <p class="tk-modal-sub" data-tk-modal-sub>登录一次，方便全站</p>
+      <p class="tk-modal-sub" id="tk-modal-sub" data-tk-modal-sub>登录一次，方便全站</p>
       <div class="tk-tabs" role="tablist" aria-label="登录或注册">
         <span class="tk-tab-indicator" aria-hidden="true"></span>
         <button type="button" class="tk-tab is-active" role="tab" aria-selected="true" data-tk-tab="login">登录</button>
@@ -677,7 +678,7 @@ function ensureModal() {
         </div>
         <div class="tk-field">
           <label for="tk-email">邮箱</label>
-          <input id="tk-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+          <input id="tk-email" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="you@example.com">
         </div>
         <div class="tk-field">
           <label for="tk-password">密码</label>
@@ -720,7 +721,7 @@ function updateModalModeUI() {
   modal.querySelector("[data-tk-modal-title]").textContent = isRegister ? "创建你的账号" : "欢迎回来";
   modal.querySelector("[data-tk-modal-sub]").textContent = isRegister
     ? "注册后自动登录。同一个账号，评论区和其他接入的服务都能用。"
-    : "登录一次，方便全站";
+     : "登录一次，方便全站";
   modal.querySelector("[data-tk-submit-label]").textContent = isRegister ? "注册并登录" : "登录";
   const password = modal.querySelector('input[name="password"]');
   password.placeholder = isRegister ? "设置密码，至少 8 位" : "输入密码";
@@ -1020,7 +1021,14 @@ async function onAuthSubmit(event) {
 }
 
 async function handleLogout() {
-  if (!state.config) return;
+  if (!state.config || state.authActionPending) return;
+  state.authActionPending = true;
+  const logoutButton = document.querySelector('[data-tk-action="logout"]');
+  if (logoutButton) {
+    logoutButton.disabled = true;
+    logoutButton.textContent = "正在退出…";
+  }
+  showToast("正在退出登录…");
   let ok = false;
   try {
     const { response } = await apiFetch(joinUrl(state.apiBase, "/api/auth/sign-out"), {
@@ -1033,6 +1041,11 @@ async function handleLogout() {
     ok = false;
   }
   if (!ok) {
+    state.authActionPending = false;
+    if (logoutButton) {
+      logoutButton.disabled = false;
+      logoutButton.textContent = "退出";
+    }
     showToast("退出失败，请检查网络后重试");
     return;
   }
@@ -1046,6 +1059,7 @@ async function handleLogout() {
   renderNav();
   renderEditor();
   await loadComments();
+  state.authActionPending = false;
   showToast("已退出登录");
 }
 
