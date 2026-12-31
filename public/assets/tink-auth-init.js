@@ -2,8 +2,8 @@
 // - 首次进入页面时挂载登录区与评论区
 // - Swup 无刷新跳转后（pjax:complete）重新挂载新页面里的节点
 // - 本地开发（localhost / 127.0.0.1）自动连本机 tink-auth 预览服务
-import { initTinkAuth } from "./tink-auth.js?v=22";
-import { initTinkAiChat } from "./tink-ai.js?v=2";
+import { initTinkAuth } from "./tink-auth.js?v=23";
+import { initTinkAiChat } from "./tink-ai.js?v=3";
 
 function resolveApiBase() {
   if (typeof window.TINK_AUTH_API_BASE === "string" && window.TINK_AUTH_API_BASE) {

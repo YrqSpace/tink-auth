@@ -1774,6 +1774,14 @@ body.tk-no-scroll {
   color: var(--tk-primary);
 }
 
+.tk-avatar.tk-avatar-ai {
+  background: #b7793c;
+  color: #fff7ea;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
 .tk-ai {
   position: fixed;
   right: 19px;
@@ -1899,10 +1907,11 @@ body.tk-no-scroll {
   flex: none;
   display: grid;
   place-items: center;
-  background: var(--tk-primary);
-  color: var(--tk-on-primary);
-  font-size: 0.8rem;
+  background: #b7793c;
+  color: #fff7ea;
+  font-size: 0.62rem;
   font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .tk-ai-title,

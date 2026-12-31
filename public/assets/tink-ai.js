@@ -38,7 +38,7 @@ function createRoot(dockTrigger = null) {
     <section class="tk-ai-panel" aria-label="AI 助手小鲸鱼" hidden>
       <header class="tk-ai-head">
         <div class="tk-ai-head-main">
-          <span class="tk-ai-avatar" aria-hidden="true">鲸</span>
+          <span class="tk-ai-avatar" aria-hidden="true">木鱼</span>
           <div>
             <strong class="tk-ai-title">小鲸鱼</strong>
             <span class="tk-ai-sub">Tinklog AI 助手</span>
@@ -206,9 +206,13 @@ async function submitMessage() {
     if (aiState.history.length > MAX_HISTORY) aiState.history = aiState.history.slice(-MAX_HISTORY);
     renderMessages();
   } catch (error) {
+    const message =
+      error instanceof TypeError && /fetch/i.test(String(error.message))
+        ? "网络有点问题，消息没发出去，请稍后再试。"
+        : error?.message || "我暂时开小差了，稍后再试一次吧。";
     aiState.ui.push({
       role: "assistant",
-      content: error?.message || "我暂时开小差了，稍后再试一次吧。",
+      content: message,
       error: true,
     });
     renderMessages();
