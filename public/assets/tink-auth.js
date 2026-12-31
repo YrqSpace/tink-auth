@@ -828,7 +828,7 @@ function closeAuthModal() {
   clearTimeout(modal._hideTimer);
   modal._hideTimer = setTimeout(() => {
     if (!state.modalOpen) modal.hidden = true;
-  }, 240);
+  }, 200);
 }
 
 function showFormError(message) {
