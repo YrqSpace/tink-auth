@@ -80,10 +80,6 @@ export default async function handler(req, res) {
     });
     sendJson(res, 200, { ok: true, reply });
   } catch (error) {
-    if (error instanceof ApiError && error.code === "AI_UPSTREAM_ERROR") {
-      sendJson(res, 200, { ok: false, code: error.code, message: error.message, detail: error.detail || "" });
-      return;
-    }
     handleError(res, error);
   }
 }
