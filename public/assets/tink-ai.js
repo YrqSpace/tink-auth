@@ -1,4 +1,4 @@
-// 全站 AI 聊天助手「小鲸鱼」：右下角悬浮气泡，调用 /api/ai/chat。
+// 全站 AI 聊天助手「小鲸鱼」：优先挂在博客右侧设置栏里，调用 /api/ai/chat。
 // 独立于账号弹窗和评论区，PJAX 切换页面后仍保持同一个会话。
 
 const GREETING = "你好，我是 Tinklog 的 AI 助手小鲸鱼。想了解博客、文章或建站相关的什么，都可以问我。";
@@ -7,6 +7,8 @@ const MAX_HISTORY = 12;
 
 const aiState = {
   root: null,
+  trigger: null,
+  docked: false,
   apiBase: "",
   open: false,
   sending: false,
@@ -19,10 +21,19 @@ function stripTrailingSlash(value) {
   return String(value || "").replace(/\/+$/, "");
 }
 
-function createRoot() {
+function positionDockedPanel() {
+  if (!aiState.docked || !aiState.elements.panel || !aiState.trigger) return;
+  const group = aiState.trigger.closest(".rs_show") || aiState.trigger;
+  const rect = group.getBoundingClientRect();
+  const bottom = Math.max(12, window.innerHeight - rect.top + 10);
+  aiState.elements.panel.style.bottom = `${Math.round(bottom)}px`;
+}
+
+function createRoot(dockTrigger = null) {
+  const docked = Boolean(dockTrigger);
   const root = document.createElement("div");
   root.id = "tk-ai-root";
-  root.className = "tk-ai";
+  root.className = `tk-ai${docked ? " tk-ai-docked" : ""}`;
   root.innerHTML = `
     <section class="tk-ai-panel" aria-label="AI 助手小鲸鱼" hidden>
       <header class="tk-ai-head">
@@ -42,11 +53,13 @@ function createRoot() {
       </form>
       <p class="tk-ai-foot">AI 生成内容可能有误，请以实际情况为准</p>
     </section>
-    <button type="button" class="tk-ai-fab" aria-label="打开 AI 助手" aria-expanded="false">
+    ${docked ? "" : `<button type="button" class="tk-ai-fab" aria-label="打开 AI 助手" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-2.9-.3-4.1-.9L3 21l1.4-5.1A8.5 8.5 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg>
-    </button>`;
+    </button>`}`;
   document.body.appendChild(root);
   aiState.root = root;
+  aiState.docked = docked;
+  aiState.trigger = dockTrigger || root.querySelector(".tk-ai-fab");
   aiState.elements = {
     panel: root.querySelector(".tk-ai-panel"),
     fab: root.querySelector(".tk-ai-fab"),
@@ -57,7 +70,14 @@ function createRoot() {
     send: root.querySelector(".tk-ai-send"),
   };
 
-  aiState.elements.fab.addEventListener("click", () => setOpen(!aiState.open));
+  if (dockTrigger) {
+    dockTrigger.hidden = false;
+    dockTrigger.setAttribute("aria-expanded", "false");
+  }
+  if (aiState.trigger && aiState.trigger.dataset.tkAiBound !== "1") {
+    aiState.trigger.dataset.tkAiBound = "1";
+    aiState.trigger.addEventListener("click", () => setOpen(!aiState.open));
+  }
   aiState.elements.close.addEventListener("click", () => setOpen(false));
   aiState.elements.form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -69,28 +89,51 @@ function createRoot() {
       void submitMessage();
     }
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && aiState.open) {
-      event.preventDefault();
-      setOpen(false);
-    }
-  });
+  if (!aiState.keydownBound) {
+    aiState.keydownBound = true;
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && aiState.open) {
+        event.preventDefault();
+        setOpen(false);
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (aiState.open) positionDockedPanel();
+    });
+  }
 }
 
 function setOpen(open) {
   aiState.open = Boolean(open);
   if (!aiState.elements.panel) return;
   aiState.elements.panel.hidden = !aiState.open;
-  aiState.elements.fab.setAttribute("aria-expanded", aiState.open ? "true" : "false");
-  aiState.elements.fab.classList.toggle("is-open", aiState.open);
+  if (aiState.trigger) {
+    aiState.trigger.setAttribute("aria-expanded", aiState.open ? "true" : "false");
+    aiState.trigger.classList.toggle("is-open", aiState.open);
+  }
   aiState.root?.classList.toggle("is-open", aiState.open);
   if (aiState.open) {
+    if (aiState.docked) positionDockedPanel();
     renderMessages();
     requestAnimationFrame(() => {
       aiState.elements.input?.focus();
       scrollToBottom();
     });
   }
+}
+
+function teardownRoot() {
+  aiState.root?.remove();
+  aiState.root = null;
+  aiState.open = false;
+  aiState.elements = {};
+  if (aiState.trigger) {
+    aiState.trigger.hidden = true;
+    aiState.trigger.classList.remove("is-open");
+    aiState.trigger.setAttribute("aria-expanded", "false");
+  }
+  aiState.trigger = null;
+  aiState.docked = false;
 }
 
 function renderMessages(extra = null) {
@@ -188,18 +231,21 @@ export async function initTinkAiChat(options = {}) {
   );
   aiState.apiBase = apiBase;
   if (aiState.root && document.body.contains(aiState.root)) return;
-
+  if (!document.body) return;
+  const dockTrigger = document.getElementById("tk-ai-trigger");
+  createRoot(dockTrigger);
+  renderMessages();
   try {
     const response = await fetch(`${apiBase}/api/config`, { cache: "no-store" });
-    if (!response.ok) return;
-    const config = await response.json();
-    if (!config?.ok || !config.aiEnabled) return;
+    const config = response.ok ? await response.json() : null;
+    if (!config?.ok || !config.aiEnabled) {
+      teardownRoot();
+      return;
+    }
   } catch {
+    teardownRoot();
     return;
   }
-  if (!document.body) return;
-  createRoot();
-  renderMessages();
 }
 
 export default initTinkAiChat;

@@ -1784,6 +1784,28 @@ body.tk-no-scroll {
   -webkit-font-smoothing: antialiased;
 }
 
+.tk-ai.tk-ai-docked {
+  right: 18px;
+  bottom: 0;
+  width: 0;
+  height: 0;
+}
+
+.tk-ai.tk-ai-docked .tk-ai-panel {
+  position: fixed;
+  right: 18px;
+  bottom: var(--tk-ai-panel-bottom, 120px);
+}
+
+#rightside #tk-ai-trigger[hidden] {
+  display: none !important;
+}
+
+#rightside #tk-ai-trigger.is-open {
+  color: var(--post-ink, var(--efu-white));
+  background: var(--efu-main);
+}
+
 .tk-ai *,
 .tk-ai *::before,
 .tk-ai *::after {
