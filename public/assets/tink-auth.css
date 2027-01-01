@@ -1433,6 +1433,15 @@ body.tk-no-scroll {
   display: none !important;
 }
 
+.tk-social-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.tk-social-buttons [hidden] {
+  display: none !important;
+}
+
 .tk-divider {
   display: flex;
   align-items: center;

@@ -1,5 +1,7 @@
 import { getApiBaseUrl } from "../lib/origins.js";
 import { getGithubConfig } from "../lib/github.js";
+import { getBlogsclubConfig } from "../lib/blogsclub.js";
+import { getMicrosoftConfig } from "../lib/microsoft.js";
 import { applyCors, finishPreflight, sendJson } from "../lib/http.js";
 import { getCapcatConfig } from "../lib/capcat.js";
 import { getAiConfig } from "../lib/ai.js";
@@ -18,6 +20,8 @@ export default function handler(req, res) {
   const capcat = getCapcatConfig();
   const ai = getAiConfig();
   const github = getGithubConfig();
+  const blogsclub = getBlogsclubConfig();
+  const microsoft = getMicrosoftConfig();
   sendJson(res, 200, {
     ok: true,
     authBase: `${getApiBaseUrl()}/api/auth`,
@@ -30,5 +34,7 @@ export default function handler(req, res) {
     capcatMock: capcat.mock,
     aiEnabled: ai.enabled,
     githubEnabled: github.enabled,
+    blogsclubEnabled: blogsclub.enabled,
+    microsoftEnabled: microsoft.enabled,
   });
 }

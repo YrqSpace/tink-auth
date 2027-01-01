@@ -10,6 +10,7 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel +
 ## 已经做好了什么
 
 - **统一账号**：邮箱 + 密码注册 / 登录 / 退出 / 获取当前用户，基于 Better Auth 1.7.32。
+- **第三方登录**：GitHub、BlogsClub（博客俱乐部 OAuth）和 Microsoft 账户；对应环境变量配齐后登录弹窗才显示按钮，登录前同样要过 Capcat 验证。
 - **共享登录态**：Cookie 为 `HttpOnly`、`SameSite=Lax`、生产环境 `Secure`，作用域 `.tink.kz.ci`，`api.tink.kz.ci` 写入后，`tink.kz.ci` 以及以后任何 `*.tink.kz.ci` 服务都能用。
 - **人机验证**：
 - 注册、登录 **每次都验证**（Capcat 托管人机验证；登录/注册用配置了图形题的站点）。
@@ -24,7 +25,7 @@ Tinkerlog 的统一账号与评论区：**Better Auth + Neon Postgres + Vercel +
 - **本地演示页**：仿博客文章页已移到 `dev/`，只在 `npm run dev` 时通过 `/__demo` 提供，不会随 Vercel 部署到线上。
 - **自定义域反代**：`worker/tink-auth-proxy.js` 是 Cloudflare Worker 源码，把 `https://api.tink.kz.ci` 反代到 Vercel 生产别名，绕开 Vercel 对 `kz.ci` 后缀的域名验证误判。
 
-没有做的（按之前的讨论刻意不做）：邮箱验证码 / 发信、GitHub OAuth、管理员后台、修改密码 / 找回密码、多级回复、评论点赞。Waline 的旧表 `wl_*` 完全没动。
+没有做的（按之前的讨论刻意不做）：邮箱验证码 / 发信、修改密码 / 找回密码、多级回复、评论点赞。Waline 的旧表 `wl_*` 完全没动。
 
 ---
 
@@ -151,6 +152,9 @@ git push -u origin main
 | `SITE_URL` | 是 | `https://tink.kz.ci` |
 | `COOKIE_DOMAIN` | 否 | 默认在 `*.tink.kz.ci` 上自动取 `.tink.kz.ci`；换域名时再显式指定 |
 | `ALLOWED_ORIGINS` | 否 | 额外允许携带 cookie 调用的来源，逗号分隔，比如把本地 Hugo 预览 `http://localhost:1313` 加进去 |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 否 | GitHub 登录；回调 `https://api.tink.kz.ci/api/auth/callback/github` |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | 否 | Microsoft 个人/工作账户登录；回调 `https://api.tink.kz.ci/api/auth/callback/microsoft`；默认 `MICROSOFT_TENANT_ID=common` |
+| `BLOGSCLUB_CLIENT_ID` / `BLOGSCLUB_CLIENT_SECRET` | 否 | BlogsClub OAuth 登录；对应平台开放应用的 AppID / AppKey，回调 `https://api.tink.kz.ci/api/auth/callback/blogsclub` |
 
 改完环境变量需要 **Redeploy** 才生效。
 
