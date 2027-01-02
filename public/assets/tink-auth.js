@@ -87,6 +87,19 @@ function hashHue(value) {
   return (hash + 200) % 360;
 }
 
+function avatarImageUrl(url, extraClass = "") {
+  if (typeof url !== "string" || !/^https:\/\/avatars\.githubusercontent\.com\//i.test(url)) {
+    return url;
+  }
+  try {
+    const parsed = new URL(url);
+    parsed.searchParams.set("s", extraClass.includes("tk-avatar-xl") ? "192" : "96");
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
 function avatarHtml(user, extraClass = "") {
   const name = user?.name || "?";
   const initial = Array.from(name.trim())[0] || "?";
@@ -96,7 +109,8 @@ function avatarHtml(user, extraClass = "") {
     return `<span class="${cls} tk-avatar-ai" aria-hidden="true">${ICONS.whale}</span>`;
   }
   if (user?.image) {
-    return `<span class="${cls}" style="--tk-avatar-hue:${hue}"><img src="${escapeHtml(user.image)}" alt="" loading="lazy"></span>`;
+    const image = avatarImageUrl(user.image, extraClass);
+    return `<span class="${cls}" style="--tk-avatar-hue:${hue}"><img src="${escapeHtml(image)}" alt="" loading="lazy"></span>`;
   }
   return `<span class="${cls}" style="--tk-avatar-hue:${hue}" aria-hidden="true">${escapeHtml(initial.toUpperCase())}</span>`;
 }
